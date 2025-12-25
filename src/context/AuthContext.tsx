@@ -5,6 +5,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabaseClient';
 import { useRouter, usePathname } from 'next/navigation';
+import { getSiteUrl } from '@/lib/utils';
 
 export interface Profile {
   id: string;
@@ -81,20 +82,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [supabase]);
 
   const signInWithGoogle = async () => {
+    const redirectTo = `${getSiteUrl()}/auth/callback`;
+    console.log('Google Sign-In Redirect URL:', redirectTo);
+    
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo,
       },
     });
     if (error) throw error;
   };
 
   const signInWithEmail = async (email: string) => {
+    const redirectTo = `${getSiteUrl()}/auth/callback`;
+    
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: redirectTo,
       },
     });
     if (error) throw error;
