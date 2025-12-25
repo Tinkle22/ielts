@@ -7,19 +7,19 @@ import React, { useEffect, useState } from 'react';
 import { 
   Mic, 
   PenTool, 
-  TrendingUp, 
-  Award, 
   Zap, 
   Calendar, 
   Home, 
   Settings, 
   MessageSquare, 
   ChevronRight,
-  Target
+  Target,
+  LogOut
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabaseClient';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 // --- Helpers ---
 
@@ -200,17 +200,7 @@ const HabitCard = () => (
   </div>
 );
 
-const StreakIndicator = () => (
-  <div className="flex items-center gap-2 bg-orange-50 px-3 py-1.5 rounded-full border border-orange-100">
-    <div className="relative">
-      <div className="absolute inset-0 bg-orange-400 blur-sm opacity-50 animate-pulse" />
-      <span className="relative text-lg">🔥</span>
-    </div>
-    <div className="flex flex-col">
-      <span className="text-xs font-bold text-orange-700 leading-none">4 Day Streak</span>
-    </div>
-  </div>
-);
+
 
 const BottomNav = () => {
   const navItems = [
@@ -237,10 +227,16 @@ const BottomNav = () => {
 // --- Main Page ---
 
 export default function DashboardPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, signOut } = useAuth();
+  const router = useRouter();
   const displayName = (profile as any)?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Scholar';
   const [supabase] = useState(() => createClient());
   
+  const handleLogout = async () => {
+    await signOut();
+    router.push('/login');
+  };
+
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
     overallBand: "0.0",
@@ -365,7 +361,6 @@ export default function DashboardPage() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <h1 className="text-xl font-bold text-slate-900">Welcome back, {displayName}</h1>
-              <StreakIndicator />
             </div>
             <div className="flex items-center gap-3 text-sm">
               <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-medium text-xs">Academic</span>
@@ -373,8 +368,18 @@ export default function DashboardPage() {
               <span className="text-slate-500">Target: <span className="font-bold text-slate-900">{profile?.target_band || '7.0'}</span></span>
             </div>
           </div>
-          <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center text-primary font-bold border border-primary/20">
-            {displayName[0].toUpperCase()}
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center text-primary font-bold border border-primary/20">
+              {displayName[0].toUpperCase()}
+            </div>
+            
+            <button 
+              onClick={handleLogout}
+              className="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+              title="Sign Out"
+            >
+              <LogOut className="w-5 h-5" />
+            </button>
           </div>
         </div>
       </header>
