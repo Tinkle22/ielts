@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ieltsprep - AI Speaking & Writing Evaluation",
+  title: "IELTS PREP - AI Speaking & Writing Evaluation",
   description: "Get instant AI feedback on your IELTS Speaking and Writing performance. Know your band score before the exam.",
 };
 

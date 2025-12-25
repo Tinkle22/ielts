@@ -41,7 +41,7 @@ export default function Home() {
             <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white font-bold">
               IP
             </div>
-            <span className="font-bold text-xl tracking-tight text-slate-900">ieltsprep</span>
+            <span className="font-bold text-xl tracking-tight text-slate-900">IELTS PREP</span>
           </div>
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
             <a href="#how-it-works" className="hover:text-primary transition-colors">How it Works</a>
@@ -313,10 +313,10 @@ export default function Home() {
               <div className="w-6 h-6 bg-slate-900 rounded flex items-center justify-center text-white text-xs font-bold">
                 IP
               </div>
-              <span className="font-bold text-slate-900">ieltsprep</span>
+              <span className="font-bold text-slate-900">IELTS PREP</span>
             </div>
             <div className="text-sm text-slate-500">
-              © {new Date().getFullYear()} ieltsprep. All rights reserved.
+              © {new Date().getFullYear()} IELTS PREP. All rights reserved.
             </div>
             <div className="flex gap-6 text-sm text-slate-500">
               <a href="#" className="hover:text-slate-900">Privacy</a>
