@@ -39,9 +39,9 @@ export default function Home() {
         <div className="container mx-auto px-6 h-20 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white font-bold">
-              AI
+              IP
             </div>
-            <span className="font-bold text-xl tracking-tight text-slate-900">IELTS Coach</span>
+            <span className="font-bold text-xl tracking-tight text-slate-900">ieltsprep</span>
           </div>
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
             <a href="#how-it-works" className="hover:text-primary transition-colors">How it Works</a>
@@ -311,12 +311,12 @@ export default function Home() {
           <div className="container mx-auto max-w-6xl flex flex-col md:flex-row justify-between items-center gap-6">
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 bg-slate-900 rounded flex items-center justify-center text-white text-xs font-bold">
-                AI
+                IP
               </div>
-              <span className="font-bold text-slate-900">IELTS Coach</span>
+              <span className="font-bold text-slate-900">ieltsprep</span>
             </div>
             <div className="text-sm text-slate-500">
-              © {new Date().getFullYear()} IELTS Band Coach. All rights reserved.
+              © {new Date().getFullYear()} ieltsprep. All rights reserved.
             </div>
             <div className="flex gap-6 text-sm text-slate-500">
               <a href="#" className="hover:text-slate-900">Privacy</a>

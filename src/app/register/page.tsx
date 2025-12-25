@@ -68,9 +68,9 @@ export default function RegisterPage() {
         <div className="text-center">
           <Link href="/" className="inline-flex items-center gap-2 mb-8">
             <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center text-white font-bold text-xl">
-              AI
+              IP
             </div>
-            <span className="font-bold text-2xl tracking-tight text-slate-900">IELTS Coach</span>
+            <span className="font-bold text-2xl tracking-tight text-slate-900">ieltsprep</span>
           </Link>
           <h1 className="text-3xl font-bold text-slate-900">Create Account</h1>
           <p className="mt-2 text-slate-500">Start your band improvement journey today</p>
