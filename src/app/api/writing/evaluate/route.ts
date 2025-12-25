@@ -1,0 +1,108 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { createServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
+import { NextResponse } from 'next/server';
+import { evaluateEssay } from '@/lib/openrouter';
+
+export async function POST(request: Request) {
+  console.log('Writing evaluation request received');
+  try {
+    const cookieStore = await cookies();
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet) {
+             try {
+              cookiesToSet.forEach(({ name, value, options }) =>
+                cookieStore.set(name, value, options)
+              )
+            } catch {
+              // The `setAll` method was called from a Server Component.
+            }
+          },
+        },
+      }
+    );
+
+    // 1. Auth Check
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { essayText, targetBand } = await request.json();
+
+    // 2. Validation
+    if (!essayText || essayText.split(/\s+/).length < 250) {
+      return NextResponse.json(
+        { error: 'Essay must be at least 250 words' },
+        { status: 400 }
+      );
+    }
+
+    // 3. Rate Limiting (1 per day) - TEMPORARILY DISABLED
+    /*
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const { count, error: countError } = await supabase
+      .from('writing_submissions')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .gte('created_at', today.toISOString());
+
+    if (countError) {
+      console.error('Rate limit check failed:', countError);
+      return NextResponse.json({ error: 'System error' }, { status: 500 });
+    }
+
+    if (count !== null && count >= 1) {
+      return NextResponse.json(
+        { error: 'Daily limit reached. Try again tomorrow!' },
+        { status: 429 }
+      );
+    }
+    */
+
+    // 4. AI Evaluation
+    const evaluation = await evaluateEssay(essayText, targetBand);
+
+    // 5. Save to Database
+    const { data: submission, error: saveError } = await supabase
+      .from('writing_submissions')
+      .insert({
+        user_id: user.id,
+        essay: essayText,
+        overall_band: evaluation.overall_band,
+        task_response: evaluation.task_response,
+        coherence_cohesion: evaluation.coherence_cohesion,
+        lexical_resource: evaluation.lexical_resource,
+        grammar_accuracy: evaluation.grammar_accuracy,
+        feedback: { ...evaluation, prompt }, // Store prompt in feedback for retrieval
+      })
+      .select()
+      .single();
+
+    if (saveError) {
+      console.error('Database save failed:', saveError);
+      return NextResponse.json({ error: 'Failed to save results' }, { status: 500 });
+    }
+
+    return NextResponse.json({ submissionId: submission.id });
+
+  } catch (error: any) {
+    console.error('Evaluation handler error:', error);
+    return NextResponse.json(
+      { error: error.message || 'Internal Server Error' },
+      { status: 500 }
+    );
+  }
+}

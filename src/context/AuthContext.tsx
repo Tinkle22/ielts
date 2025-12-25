@@ -1,0 +1,172 @@
+/* eslint-disable react-hooks/exhaustive-deps */
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { User, Session } from '@supabase/supabase-js';
+import { createClient } from '@/lib/supabaseClient';
+import { useRouter, usePathname } from 'next/navigation';
+
+export interface Profile {
+  id: string;
+  email: string | null;
+  target_band: string | null;
+  created_at: string;
+}
+
+interface AuthContextType {
+  user: User | null;
+  session: Session | null;
+  profile: Profile | null;
+  loading: boolean;
+  loadingProfile: boolean;
+  signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  updateTargetBand: (band: string) => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const [supabase] = useState(() => createClient());
+
+  // Helper to fetch profile
+  const fetchProfile = async (userId: string) => {
+    setLoadingProfile(true);
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single();
+      
+      if (error) {
+        console.error('Error fetching profile:', error);
+      } else {
+        setProfile(data);
+      }
+    } catch (err) {
+      console.error('Unexpected error fetching profile:', err);
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        setSession(session);
+        setUser(session?.user ?? null);
+        
+        if (session?.user) {
+          await fetchProfile(session.user.id);
+        } else {
+          setProfile(null);
+        }
+        
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [supabase]);
+
+  const signInWithGoogle = async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+    if (error) throw error;
+  };
+
+  const signInWithEmail = async (email: string) => {
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+    if (error) throw error;
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setProfile(null);
+    router.push('/login');
+  };
+
+  const updateTargetBand = async (band: string) => {
+    if (!user) return;
+    
+    // Optimistic update
+    setProfile(prev => prev ? { ...prev, target_band: band } : null);
+
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ target_band: band })
+        .eq('id', user.id);
+
+      if (error) throw error;
+      
+      // Re-fetch to ensure sync
+      await fetchProfile(user.id);
+    } catch (err) {
+      console.error('Error updating profile:', err);
+      // Revert on error if needed, or just let the re-fetch handle it
+      await fetchProfile(user.id);
+      throw err;
+    }
+  };
+
+  // Route Guard Logic for Missing Target Band
+  useEffect(() => {
+    if (!loading && !loadingProfile && user && profile) {
+      // If user is logged in, profile is loaded, but no target band
+      // And we are not already on the onboarding page
+      if (!profile.target_band && pathname !== '/onboarding') {
+        router.push('/onboarding');
+      }
+      // If user has target band and tries to go to onboarding, redirect to dashboard
+      // (Optional, but good UX)
+      if (profile.target_band && pathname === '/onboarding') {
+        router.push('/dashboard');
+      }
+    }
+  }, [user, profile, loading, loadingProfile, pathname, router]);
+
+  return (
+    <AuthContext.Provider value={{ 
+      user, 
+      session, 
+      profile, 
+      loading, 
+      loadingProfile, 
+      signInWithGoogle, 
+      signInWithEmail, 
+      signOut,
+      updateTargetBand 
+    }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
