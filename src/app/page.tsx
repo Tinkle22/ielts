@@ -6,7 +6,8 @@ import React from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { CtaButton } from '@/components/ui/CtaButton';
-import { Check, Star, Mic, FileText, BarChart2, ArrowRight, Shield, Zap, Globe } from 'lucide-react';
+import { Check, Star, Mic, FileText, BarChart2, ArrowRight, Shield, Zap, Globe, LayoutDashboard, Loader2 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 
 const fadeInUp = {
   hidden: { opacity: 0, y: 20 },
@@ -24,6 +25,8 @@ const staggerContainer = {
 };
 
 export default function Home() {
+  const { user, loading } = useAuth();
+
   return (
     <div className="min-h-screen bg-white font-sans text-slate-900 overflow-hidden">
       {/* Navigation */}
@@ -46,14 +49,27 @@ export default function Home() {
             <a href="#pricing" className="hover:text-primary transition-colors">Pricing</a>
           </nav>
           <div className="flex items-center gap-4">
-            <Link href="/login" className="hidden md:block text-sm font-medium text-slate-600 hover:text-primary transition-colors">
-              Sign In
-            </Link>
-            <Link href="/login">
-              <CtaButton size="small" className="h-10 px-5 text-sm shadow-none hover:shadow-lg transition-all">
-                Get Started
-              </CtaButton>
-            </Link>
+            {loading ? (
+              <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+            ) : user ? (
+              <Link href="/dashboard">
+                <CtaButton size="small" className="h-10 px-5 text-sm shadow-none hover:shadow-lg transition-all flex items-center gap-2">
+                  <LayoutDashboard className="w-4 h-4" />
+                  Dashboard
+                </CtaButton>
+              </Link>
+            ) : (
+              <>
+                <Link href="/login" className="hidden md:block text-sm font-medium text-slate-600 hover:text-primary transition-colors">
+                  Sign In
+                </Link>
+                <Link href="/login">
+                  <CtaButton size="small" className="h-10 px-5 text-sm shadow-none hover:shadow-lg transition-all">
+                    Get Started
+                  </CtaButton>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </motion.header>
@@ -91,14 +107,24 @@ export default function Home() {
               </motion.p>
               
               <motion.div variants={fadeInUp} className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                <Link href="/login" className="w-full sm:w-auto">
-                  <CtaButton fullWidth size="large" showArrow className="h-14 px-8 text-lg rounded-2xl">
-                    Check My Band Score
-                  </CtaButton>
-                </Link>
-                <p className="mt-4 sm:mt-0 text-sm text-slate-400 font-medium">
-                  No credit card required
-                </p>
+                {user ? (
+                  <Link href="/dashboard" className="w-full sm:w-auto">
+                    <CtaButton fullWidth size="large" showArrow className="h-14 px-8 text-lg rounded-2xl">
+                      Go to Dashboard
+                    </CtaButton>
+                  </Link>
+                ) : (
+                  <Link href="/login" className="w-full sm:w-auto">
+                    <CtaButton fullWidth size="large" showArrow className="h-14 px-8 text-lg rounded-2xl">
+                      Check My Band Score
+                    </CtaButton>
+                  </Link>
+                )}
+                {!user && (
+                  <p className="mt-4 sm:mt-0 text-sm text-slate-400 font-medium">
+                    No credit card required
+                  </p>
+                )}
               </motion.div>
 
               {/* Stats/Trust */}
@@ -208,11 +234,19 @@ export default function Home() {
                     ))}
                   </div>
                   <div className="mt-8 pt-6 border-t border-white/10">
-                    <Link href="/login">
-                      <button className="w-full py-4 bg-white text-slate-900 rounded-xl font-bold hover:bg-blue-50 transition-colors">
-                        Try It Free
-                      </button>
-                    </Link>
+                    {user ? (
+                      <Link href="/dashboard">
+                        <button className="w-full py-4 bg-white text-slate-900 rounded-xl font-bold hover:bg-blue-50 transition-colors">
+                          Practice Now
+                        </button>
+                      </Link>
+                    ) : (
+                      <Link href="/login">
+                        <button className="w-full py-4 bg-white text-slate-900 rounded-xl font-bold hover:bg-blue-50 transition-colors">
+                          Try It Free
+                        </button>
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>

@@ -36,7 +36,7 @@ export default function SpeakingHubPage() {
       duration: '4-5 mins',
       icon: Users,
       href: '/dashboard/speaking/part-3',
-      available: false,
+      available: true,
       color: 'bg-purple-50 text-purple-600',
     },
     {

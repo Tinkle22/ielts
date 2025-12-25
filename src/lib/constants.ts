@@ -121,3 +121,54 @@ export const SPEAKING_PART_1_TOPICS = [
     ]
   }
 ];
+
+export const SPEAKING_PART_3_TOPICS = [
+  {
+    id: 1,
+    title: "Education & Learning",
+    questions: [
+      "Do you think schools should teach practical skills like cooking or driving?",
+      "How has the way people learn changed in recent years?",
+      "Is it better to learn in a group or individually?",
+      "What role does technology play in education today?"
+    ]
+  },
+  {
+    id: 2,
+    title: "Community & Society",
+    questions: [
+      "Why do you think some people are more willing to help others than others?",
+      "How important is it for neighbors to help each other?",
+      "Do you think people in cities are less helpful than people in rural areas?",
+      "What can the government do to encourage people to do volunteer work?"
+    ]
+  },
+  {
+    id: 3,
+    title: "Tourism & Environment",
+    questions: [
+      "What are the benefits of tourism for a country?",
+      "Do you think tourism can have negative effects on the environment?",
+      "How has travel changed compared to the past?",
+      "Should governments limit the number of tourists visiting certain places?"
+    ]
+  },
+  {
+    id: 4,
+    title: "Media & Literature",
+    questions: [
+      "Do you think people read fewer books nowadays?",
+      "How has the internet affected the way we access information?",
+      "Is it important for children to read books from an early age?",
+      "Do you think e-books will replace printed books in the future?"
+    ]
+  },
+  {
+    id: 5,
+    title: "Custom Discussion",
+    questions: [
+      "The examiner will ask you in-depth questions related to a specific topic.",
+      "Be prepared to give detailed opinions and examples."
+    ]
+  }
+];

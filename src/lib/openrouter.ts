@@ -94,12 +94,15 @@ ${essayText}
   }
 };
 
-export const evaluateSpeaking = async (transcript: string, targetBand: string, topic?: string): Promise<any> => {
+export const evaluateSpeaking = async (transcript: string, targetBand: string, topic?: string, part?: string): Promise<any> => {
   if (!process.env.OPENROUTER_API_KEY) {
     throw new Error('OPENROUTER_API_KEY is not defined');
   }
 
+  const partContext = part ? `You are evaluating IELTS Speaking Part ${part}.` : '';
+
   const systemPrompt = `You are an official IELTS speaking examiner.
+${partContext}
 Evaluate the candidate's transcript strictly using IELTS band descriptors.
 Return ONLY a JSON object in the exact format specified.`;
 

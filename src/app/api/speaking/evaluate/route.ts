@@ -42,6 +42,7 @@ export async function POST(request: Request) {
     const audioFile = formData.get('audio') as File;
     const targetBand = formData.get('targetBand') as string;
     const topic = formData.get('topic') as string;
+    const part = formData.get('part') as string;
 
     if (!audioFile) {
         return NextResponse.json({ error: 'No audio file provided' }, { status: 400 });
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     }
 
     // 3. AI Evaluation
-    const evaluation = await evaluateSpeaking(transcript, targetBand || '7.0', topic);
+    const evaluation = await evaluateSpeaking(transcript, targetBand || '7.0', topic, part);
 
     // 4. Save to Database
     const { data: submission, error: saveError } = await supabase
