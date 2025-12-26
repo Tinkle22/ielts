@@ -4,7 +4,6 @@
 
 import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabaseClient';
 import { useAuth } from '@/context/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -13,7 +12,7 @@ import Link from 'next/link';
 
 interface Annotation {
   text: string;
-  type: 'grammar' | 'vocabulary' | 'coherence' | 'task_response';
+  type: 'grammar' | 'vocabulary' | 'coherence' | 'task_response' | 'pronunciation' | 'fluency';
   suggestion: string;
   explanation: string;
 }
@@ -39,13 +38,8 @@ function FeedbackContent() {
   const submissionId = searchParams.get('id');
   const type = searchParams.get('type') || 'writing'; // 'writing' or 'speaking'
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, supabase } = useAuth();
   
-  // Memoize supabase client or rely on AuthContext if exposed, 
-  // but since we need data fetching, we can use a local client 
-  // ensuring we wait for authLoading first.
-  const [supabase] = useState(() => createClient());
-
   const [result, setResult] = useState<EvaluationResult | null>(null);
   const [content, setContent] = useState<string>(''); // Essay text or Transcript
   const [loading, setLoading] = useState(true);
@@ -104,8 +98,7 @@ function FeedbackContent() {
     };
 
     fetchResult();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submissionId, type, user, authLoading]);
+  }, [submissionId, type, user, authLoading, supabase]);
 
   const getScoreColor = (score: number) => {
     if (score >= 7.0) return 'text-green-600 bg-green-50 border-green-200';
@@ -119,6 +112,8 @@ function FeedbackContent() {
       case 'vocabulary': return 'bg-blue-100 text-blue-800 border-blue-200 decoration-blue-400';
       case 'coherence': return 'bg-amber-100 text-amber-800 border-amber-200 decoration-amber-400';
       case 'task_response': return 'bg-purple-100 text-purple-800 border-purple-200 decoration-purple-400';
+      case 'pronunciation': return 'bg-pink-100 text-pink-800 border-pink-200 decoration-pink-400';
+      case 'fluency': return 'bg-cyan-100 text-cyan-800 border-cyan-200 decoration-cyan-400';
       default: return 'bg-gray-100 text-gray-800 border-gray-200';
     }
   };
@@ -273,23 +268,24 @@ function FeedbackContent() {
           )}
         </div>
 
-        {/* Annotated Content Section (Only show if annotations exist) */}
-        {result.annotations && result.annotations.length > 0 && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative">
-              <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <MessageSquare className="w-5 h-5 text-primary" />
-                  Detailed Feedback
-              </h3>
-              <p className="text-sm text-slate-500 mb-6">
-                  Click on the highlighted text to see specific feedback.
-              </p>
-              
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                  {renderAnnotatedContent()}
-              </div>
+        {/* Annotated Content Section */}
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative">
+            <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-primary" />
+                {type === 'speaking' ? 'Transcript & Feedback' : 'Essay & Feedback'}
+            </h3>
+            <p className="text-sm text-slate-500 mb-6">
+                {result.annotations && result.annotations.length > 0 
+                  ? "Click on the highlighted text to see specific feedback."
+                  : "Review your full response below."}
+            </p>
+            
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
+                {renderAnnotatedContent()}
+            </div>
 
-              {/* Floating Annotation Card */}
-              {selectedAnnotation && (
+            {/* Floating Annotation Card */}
+            {selectedAnnotation && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/20 backdrop-blur-sm md:absolute md:inset-auto md:top-20 md:right-6 md:w-80 md:bg-white md:shadow-xl md:border md:border-slate-200 md:rounded-xl md:block"
                        onClick={() => setSelectedAnnotation(null)}
                   >
@@ -327,7 +323,6 @@ function FeedbackContent() {
                   </div>
               )}
           </div>
-        )}
 
         {/* Detailed Lists */}
         <div className="grid md:grid-cols-2 gap-6">
@@ -384,7 +379,7 @@ function FeedbackContent() {
         )}
 
         <div className="pt-4 pb-8">
-            <Link href={type === 'speaking' ? "/speaking" : "/writing"}>
+            <Link href={type === 'speaking' ? "/dashboard/speaking" : "/writing"}>
                 <Button variant="secondary" fullWidth className="h-12 border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900">
                     {type === 'speaking' ? "Practice Another Topic" : "Practice Another Essay"}
                 </Button>

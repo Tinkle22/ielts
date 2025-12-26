@@ -104,6 +104,8 @@ export const evaluateSpeaking = async (transcript: string, targetBand: string, t
   const systemPrompt = `You are an official IELTS speaking examiner.
 ${partContext}
 Evaluate the candidate's transcript strictly using IELTS band descriptors.
+Identify specific errors or areas for improvement in Grammar, Vocabulary, Pronunciation, and Fluency.
+For each issue, extract the exact text segment from the transcript and provide a specific suggestion (correction) and explanation.
 Return ONLY a JSON object in the exact format specified.`;
 
   const userPrompt = `Candidate target band: ${targetBand}
@@ -118,7 +120,13 @@ Return your evaluation STRICTLY in valid JSON with the following structure:
   "grammar": number,
   "vocabulary": number,
   "strengths": string[],
-  "improvements": string[]
+  "improvements": string[],
+  "annotations": {
+    "text": string, // Exact text from transcript
+    "type": "grammar" | "vocabulary" | "pronunciation" | "fluency",
+    "suggestion": string, // Corrected version or better alternative
+    "explanation": string // Why this change is needed
+  }[]
 }
 
 Candidate transcript:

@@ -2,7 +2,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { User, Session } from '@supabase/supabase-js';
+import { User, Session, SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabaseClient';
 import { useRouter, usePathname } from 'next/navigation';
 import { getSiteUrl } from '@/lib/utils';
@@ -24,6 +24,7 @@ interface AuthContextType {
   signInWithEmail: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   updateTargetBand: (band: string) => Promise<void>;
+  supabase: SupabaseClient;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -162,7 +163,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle, 
       signInWithEmail, 
       signOut,
-      updateTargetBand 
+      updateTargetBand,
+      supabase
     }}>
       {children}
     </AuthContext.Provider>

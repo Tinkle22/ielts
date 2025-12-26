@@ -3,21 +3,19 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { createClient } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { CtaButton } from '@/components/ui/CtaButton';
 
 export default function RegisterPage() {
-  const { signInWithGoogle } = useAuth();
+  const { signInWithGoogle, supabase } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const router = useRouter();
-  const [supabase] = useState(() => createClient());
 
   const handleEmailRegister = async (e: React.FormEvent) => {
     e.preventDefault();

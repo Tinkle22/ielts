@@ -4,6 +4,7 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/Button';
 import { 
   Mic, 
   PenTool, 
@@ -14,10 +15,10 @@ import {
   MessageSquare, 
   ChevronRight,
   Target,
-  LogOut
+  LogOut,
+  LineChart
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { createClient } from '@/lib/supabaseClient';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -207,6 +208,7 @@ const BottomNav = () => {
     { icon: Home, label: 'Home', href: '/dashboard', active: true },
     { icon: Mic, label: 'Speaking', href: '/dashboard/speaking', active: false },
     { icon: PenTool, label: 'Writing', href: '/dashboard/writing', active: false },
+    { icon: LineChart, label: 'History', href: '/dashboard/history', active: false },
     { icon: MessageSquare, label: 'Feedback', href: '/feedback', active: false },
   ];
 
@@ -227,10 +229,9 @@ const BottomNav = () => {
 // --- Main Page ---
 
 export default function DashboardPage() {
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, signOut, supabase } = useAuth();
   const router = useRouter();
   const displayName = (profile as any)?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Scholar';
-  const [supabase] = useState(() => createClient());
   
   const handleLogout = async () => {
     await signOut();
@@ -260,6 +261,8 @@ export default function DashboardPage() {
     if (!user) return;
 
     const fetchData = async () => {
+      setLoading(true);
+      console.log("Fetching dashboard data for user:", user.id);
       try {
         // Fetch Speaking
         const { data: speakingData } = await supabase
@@ -369,6 +372,13 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-4">
+            <Link href="/dashboard/history">
+              <Button variant="outline" className="hidden md:flex gap-2 h-9 text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-primary">
+                <LineChart className="w-4 h-4" />
+                History & Analysis
+              </Button>
+            </Link>
+
             <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center text-primary font-bold border border-primary/20">
               {displayName[0].toUpperCase()}
             </div>
