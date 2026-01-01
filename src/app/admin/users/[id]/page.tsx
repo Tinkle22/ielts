@@ -52,6 +52,22 @@ export default function AdminUserManagePage() {
     setSaving(false);
   };
 
+  const deleteUser = async () => {
+    if (!confirm("Are you sure you want to completely DELETE this user? This cannot be undone.")) return;
+    
+    setSaving(true);
+    const res = await fetch(`/api/admin/users/${userId}?permanent=true`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      const d = await res.json();
+      setError(d.error || "Delete failed");
+    } else {
+      router.push("/admin/users");
+    }
+    setSaving(false);
+  };
+
   const disableAccount = async () => {
     setSaving(true);
     const res = await fetch(`/api/admin/users/${userId}`, {
@@ -161,6 +177,13 @@ export default function AdminUserManagePage() {
               className="px-3 h-9 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               Disable
+            </button>
+            <button
+              disabled={saving}
+              onClick={deleteUser}
+              className="px-3 h-9 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50"
+            >
+              Delete
             </button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 import { NextResponse } from 'next/server'
 import { ensureAdmin } from '@/lib/adminGuard'
 
@@ -86,13 +87,70 @@ export async function PUT(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   props: { params: Promise<{ id: string }> }
 ) {
   const params = await props.params
+  const { searchParams } = new URL(request.url)
+  const permanent = searchParams.get('permanent') === 'true'
+
   const { ok, status, supabase } = await ensureAdmin()
   if (!ok || !supabase) return NextResponse.json({ error: 'Forbidden' }, { status: status || 403 })
   const userId = params.id
+
+  if (permanent) {
+    // 1. Delete profile (cascades to submissions, notifications, etc. if DB configured correctly)
+    // If not cascading, we must delete manually. Let's assume manual for safety.
+    
+    // Delete submissions
+    await supabase.from('writing_submissions').delete().eq('user_id', userId)
+    await supabase.from('speaking_submissions').delete().eq('user_id', userId)
+    
+    // Delete profile
+    const { error } = await supabase.from('profiles').delete().eq('id', userId)
+    
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    // We CANNOT delete from auth.users via Supabase client directly in most setups unless using service role key 
+    // and special config. ensureAdmin uses a server client with standard permissions + admin role check.
+    // To delete from auth.users, we need the SERVICE_ROLE_KEY client.
+    
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { createClient } = require('@supabase/supabase-js')
+    
+    // Ensure service role key is available, or log error
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+        console.error("SUPABASE_SERVICE_ROLE_KEY missing, cannot delete auth user")
+        // We still return 200 because profile/data is gone, effectively "deleting" the user from the app perspective
+        // but the auth record remains.
+    } else {
+        const adminAuthClient = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY,
+        {
+            auth: {
+            autoRefreshToken: false,
+            persistSession: false
+            }
+        }
+        )
+        
+        const { error: authErr } = await adminAuthClient.auth.admin.deleteUser(userId)
+        if (authErr) {
+            console.error("Failed to delete auth user:", authErr)
+            // Return 200 anyway if profile is gone, but warn log
+        }
+    }
+
+    await supabase.from('audit_logs').insert({
+      actor_id: (await supabase.auth.getUser()).data.user?.id,
+      action: 'admin_delete_user_permanent',
+      target_id: userId,
+      metadata: { permanent: true },
+    })
+
+    return NextResponse.json({ ok: true })
+  }
 
   const updates = { disabled: true }
   const { error: pErr } = await supabase.from('profiles').update(updates).eq('id', userId)
