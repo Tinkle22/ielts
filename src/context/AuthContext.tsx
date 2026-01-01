@@ -12,6 +12,8 @@ export interface Profile {
   email: string | null;
   target_band: string | null;
   created_at: string;
+  role?: 'user' | 'admin';
+  disabled?: boolean;
 }
 
 interface AuthContextType {

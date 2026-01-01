@@ -45,11 +45,29 @@ export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname
 
   // Protected routes
-  const protectedRoutes = ['/dashboard', '/speaking', '/writing', '/feedback', '/onboarding']
+  const protectedRoutes = ['/dashboard', '/speaking', '/writing', '/feedback', '/onboarding', '/admin']
   const isProtectedRoute = protectedRoutes.some(route => path.startsWith(route))
 
   if (isProtectedRoute && !user) {
     return NextResponse.redirect(new URL('/login', request.url))
+  }
+
+  // Admin route guard
+  if (path.startsWith('/admin')) {
+    // Feature flag gate
+    if (process.env.NEXT_PUBLIC_ENABLE_ADMIN === 'false') {
+      return NextResponse.redirect(new URL('/dashboard', request.url))
+    }
+    // Fetch role from profiles; treat missing/unknown as non-admin
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user?.id ?? '')
+      .maybeSingle()
+    const role = (profile as { role?: string } | null)?.role ?? 'user'
+    if (role !== 'admin') {
+      return NextResponse.redirect(new URL('/403', request.url))
+    }
   }
 
   // Auth routes (redirect to dashboard if already logged in)

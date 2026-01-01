@@ -21,6 +21,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { NotificationBell } from '@/components/NotificationBell';
 
 // --- Helpers ---
 
@@ -200,31 +201,6 @@ const HabitCard = () => (
     </div>
   </div>
 );
-
-
-
-const BottomNav = () => {
-  const navItems = [
-    { icon: Home, label: 'Home', href: '/dashboard', active: true },
-    { icon: Mic, label: 'Speaking', href: '/dashboard/speaking', active: false },
-    { icon: PenTool, label: 'Writing', href: '/dashboard/writing', active: false },
-    { icon: LineChart, label: 'History', href: '/dashboard/history', active: false },
-    { icon: MessageSquare, label: 'Feedback', href: '/feedback', active: false },
-  ];
-
-  return (
-    <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-slate-200 px-6 py-3 pb-safe z-50 md:hidden">
-      <div className="flex justify-between items-center max-w-md mx-auto">
-        {navItems.map((item, i) => (
-          <Link href={item.href} key={i} className={`flex flex-col items-center gap-1 ${item.active ? 'text-primary' : 'text-slate-400'}`}>
-            <item.icon className={`w-6 h-6 ${item.active ? 'fill-current' : ''}`} />
-            <span className="text-[10px] font-medium">{item.label}</span>
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-};
 
 // --- Main Page ---
 
@@ -450,8 +426,6 @@ export default function DashboardPage() {
         </section>
 
       </main>
-
-      <BottomNav />
     </div>
   );
 }
