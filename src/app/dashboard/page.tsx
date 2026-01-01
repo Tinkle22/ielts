@@ -348,6 +348,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-4">
+            <NotificationBell />
             <Link href="/dashboard/history">
               <Button variant="outline" className="hidden md:flex gap-2 h-9 text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-primary">
                 <LineChart className="w-4 h-4" />

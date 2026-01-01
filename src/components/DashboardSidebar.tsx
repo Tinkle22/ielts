@@ -72,14 +72,6 @@ export function DashboardSidebar() {
           })}
         </nav>
 
-        {/* Notification Bell in Sidebar Footer for Desktop */}
-        <div className="px-4 py-2">
-           <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50">
-             <span className="text-sm font-medium text-slate-600">Notifications</span>
-             <NotificationBell />
-           </div>
-        </div>
-
         <div className="p-4 border-t border-slate-50">
           <button
             onClick={handleLogout}
