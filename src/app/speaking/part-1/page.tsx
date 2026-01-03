@@ -11,7 +11,7 @@ import { CtaButton } from '@/components/ui/CtaButton';
 import { SPEAKING_PART_1_TOPICS } from '@/lib/constants';
 import { useTTS } from '@/hooks/useTTS';
 
-type Stage = 'idle' | 'asking' | 'recording' | 'processing' | 'completed';
+type Stage = 'idle' | 'intro' | 'asking' | 'recording' | 'processing' | 'feedback_spoken' | 'completed';
 
 function SpeakingPart1Content() {
   const { user, profile } = useAuth();
@@ -24,12 +24,16 @@ function SpeakingPart1Content() {
   // State
   const [stage, setStage] = useState<Stage>('idle');
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const currentQuestionIndexRef = useRef(0);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [transcripts, setTranscripts] = useState<string[]>([]);
-  const [feedbackData, setFeedbackData] = useState<any>(null);
   
+  // New State for Parallel Processing
+  const [recordedAnswers, setRecordedAnswers] = useState<{question: string, blob: Blob}[]>([]);
+  const recordedAnswersRef = useRef<{question: string, blob: Blob, transcriptPromise?: Promise<string>}[]>([]);
+  const [finalEvaluation, setFinalEvaluation] = useState<any>(null);
+
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -37,9 +41,21 @@ function SpeakingPart1Content() {
   // Hooks
   const { speak, cancel, isSpeaking } = useTTS();
 
+  // Silence Detection Refs
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const silenceStartRef = useRef<number | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
+
   useEffect(() => {
     return () => {
       cancel();
+      if (audioContextRef.current) {
+        audioContextRef.current.close();
+      }
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
     };
   }, [cancel]);
 
@@ -48,12 +64,10 @@ function SpeakingPart1Content() {
   // --- Interaction Logic ---
 
   const startSession = () => {
-    setStage('asking');
-    // Combine intro and first question for a continuous flow
+    setStage('intro');
     const introText = `Hello, I'm Max. I'll be your examiner today. In this part, I'd like to ask you some questions about ${topic.title}. Let's begin.`;
     
     speak(introText, () => {
-       // After intro, ask the first question immediately
        askQuestion(0);
     });
   };
@@ -66,102 +80,111 @@ function SpeakingPart1Content() {
     
     setStage('asking');
     setCurrentQuestionIndex(index);
+    currentQuestionIndexRef.current = index;
+    setAudioBlob(null);
     
     // Add a small delay for natural flow
     setTimeout(() => {
         speak(questions[index], () => {
             setStage('recording');
-            // Auto-start recording is often blocked, so we might need user interaction or just ready state
+            startRecording(); // Auto-start recording
         });
-    }, 500);
+    }, 800);
   };
 
   const finishTest = async () => {
     setStage('processing');
     speak("Thank you. That is the end of part 1. Please wait while I evaluate your responses.");
     
-    // Here we would ideally submit ALL transcripts or audio.
-    // For MVP, we can just aggregate the text if we were transcribing on the fly, 
-    // BUT we only have blobs. We need to transcribe each blob.
-    // Complexity: Transcribing multiple blobs.
-    // SIMPLIFICATION: We will submit the LAST answer for evaluation or we need a new API endpoint that accepts multiple files.
-    // OR: We transcribe after each answer? That takes time.
-    // 
-    // Better approach for MVP Part 1:
-    // 1. User records answer.
-    // 2. We submit audio to transcribe & evaluate immediately (or just transcribe).
-    // 3. We store transcript.
-    // 4. Next question.
-    // 5. Final Report based on all transcripts.
-    
-    // Let's try "Evaluate per answer" but that might be too slow for user flow.
-    // Let's try "Store blobs, then bulk submit".
-    // Bulk submit requires modifying API.
-    
-    // FASTEST MVP Path: 
-    // Just evaluate the LAST answer for now to prove flow, 
-    // OR (Better) Evaluate the whole session text if we can get it.
-    
-    // Let's implement: Transcribe & Evaluate AFTER EACH ANSWER (simpler API reuse).
-    // It breaks flow slightly but gives immediate feedback? No, IELTS doesn't give immediate feedback.
-    
-    // REVISED PLAN:
-    // We will just simulate the flow. 
-    // To make it functional without massive API changes:
-    // We will use the existing `/api/speaking/evaluate` for the FINAL submission which contains all transcripts?
-    // We need to transcribe.
-    
-    // Let's stick to: "Record -> Stop -> Next". 
-    // We will keep an array of blobs.
-    // At the end, we concatenate them? Or just send the largest/first?
-    // 
-    // Let's implement a "Batch" submission.
-    // But `evaluateSpeaking` takes one transcript.
-    // We can concatenate transcripts.
-    // So we need to transcribe each blob.
-    
-    // Let's do this:
-    // User answers Q1 -> Loading (Transcribing...) -> Done.
-    // User answers Q2 -> Loading (Transcribing...) -> Done.
-    // ...
-    // End -> Send full transcript for Band Score.
-    
-    // It's a bit choppy but robust.
-    submitAll();
+    // Submit all answers
+    await submitFullSession();
   };
-  
-  // Temporary storage for blobs to be processed at the end? 
-  // actually, transcribing 4 files at the end will timeout the vercel function potentially.
-  // So transcribing one by one is safer.
-  
-  const [sessionTranscripts, setSessionTranscripts] = useState<{question: string, answer: string}[]>([]);
 
-  const submitAll = async () => {
-      // Actually we already have the transcripts in `sessionTranscripts`.
-      // We just need to aggregate them and get a final score if we want, 
-      // OR just show the individual scores?
-      // The API returns an evaluation for EACH answer. 
-      // Maybe we can average them?
+  const handleAnswerSubmit = async (blobToSubmit?: Blob) => {
+      const blob = blobToSubmit || audioBlob;
+      // Note: We proceed even if blob is null/empty to record a "skipped" answer
       
-      // Let's simply show a "Session Complete" screen with a summary.
-      // Since we called the API for each answer, we technically have 4 evaluations.
-      // We haven't stored them. Let's store them.
-      setStage('completed');
+      const idx = currentQuestionIndexRef.current;
+      const question = questions[idx];
+      
+      let transcriptPromise: Promise<string>;
+
+      if (blob && blob.size > 0) {
+          // Start transcription immediately
+          const formData = new FormData();
+          formData.append('audio', blob);
+          formData.append('mode', 'transcribe');
+          
+          // We don't await here to keep the UI fluid
+          transcriptPromise = fetch('/api/speaking/evaluate', {
+              method: 'POST',
+              body: formData
+          })
+          .then(async res => {
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || 'Transcription failed');
+              return data.transcript || "";
+          })
+          .catch(err => {
+              console.error("Transcription failed", err);
+              return "(Audio transcription failed)";
+          });
+      } else {
+          transcriptPromise = Promise.resolve("(No answer provided)");
+      }
+
+      const newAnswer = {
+          question: questions[idx],
+          blob: blob || new Blob([]),
+          transcriptPromise
+      };
+
+      // Store the answer in state and ref
+      setRecordedAnswers(prev => [...prev, newAnswer]);
+      recordedAnswersRef.current.push(newAnswer);
+      
+      setAudioBlob(null);
+      
+      // Check if we have more questions
+      if (idx + 1 < questions.length) {
+          // Transition to next question
+          const acknowledgments = ["Okay.", "Right.", "I see.", "Thank you."];
+          const randomAck = acknowledgments[Math.floor(Math.random() * acknowledgments.length)];
+          
+          speak(randomAck, () => {
+              askQuestion(idx + 1);
+          });
+      } else {
+          finishTest();
+      }
   };
-  
-  // We need to store evaluations too
-  const [evaluations, setEvaluations] = useState<any[]>([]);
-  
-  // Modified handleAnswerSubmit to store evaluation
-  const handleAnswerSubmitWithEval = async () => {
-      if (!audioBlob) return;
+
+  const submitFullSession = async () => {
+      const answers = recordedAnswersRef.current;
+      if (answers.length === 0) return;
       
-      setStage('processing');
+      // Wait for all transcriptions to complete
+      let sessionData;
+      try {
+          sessionData = await Promise.all(
+            answers.map(async (a) => ({
+                question: a.question,
+                answer: await (a.transcriptPromise || Promise.resolve(""))
+            }))
+          );
+      } catch (e) {
+          console.error("Error resolving transcripts", e);
+          setError("Some answers could not be processed.");
+          setStage('completed');
+          return;
+      }
       
       const formData = new FormData();
-      formData.append('audio', audioBlob, 'part1.webm');
+      formData.append('mode', 'finalize_session');
+      formData.append('sessionData', JSON.stringify(sessionData));
       formData.append('targetBand', profile?.target_band || '7.0');
-      formData.append('topic', questions[currentQuestionIndex]); 
+      formData.append('topic', `Part 1 Interview: ${topic.title}`);
+      formData.append('part', '1');
 
       try {
           const response = await fetch('/api/speaking/evaluate', {
@@ -172,33 +195,82 @@ function SpeakingPart1Content() {
           const data = await response.json();
           if (!response.ok) throw new Error(data.error);
           
-          setSessionTranscripts(prev => [...prev, {
-              question: questions[currentQuestionIndex],
-              answer: data.transcript
-          }]);
-          setEvaluations(prev => [...prev, data.evaluation]);
-          setFeedbackData(data); // Keep last for ID reference if needed
+          setFinalEvaluation(data);
+          setStage('feedback_spoken');
           
-          setAudioBlob(null);
+          // Speak feedback summary
+          const evalData = data.evaluation;
+          const feedbackText = `I have analyzed your speaking. You achieved an overall Band ${evalData.overall_band}. 
+          ${evalData.strengths?.[0] ? `One of your strengths is: ${evalData.strengths[0]}.` : ''}
+          ${evalData.improvements?.[0] ? `However, ${evalData.improvements[0]}.` : ''}
+          Please review the full report for details.`;
           
-          // Next
-          askQuestion(currentQuestionIndex + 1);
+          speak(feedbackText, () => {
+             setStage('completed');
+          });
           
       } catch (err: any) {
+          console.error(err);
           setError(err.message);
-          setStage('recording');
+          setStage('completed'); 
       }
   };
 
-
-  // --- Recording ---
+  // --- Recording with Silence Detection ---
 
   const startRecording = async () => {
     try {
+      // Guard against server-side execution
+      if (typeof window === 'undefined' || !navigator.mediaDevices) {
+        setError("Audio recording not supported on this device");
+        return;
+      }
+
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
+
+      // Setup Silence Detection
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      const audioContext = new AudioContextClass();
+      audioContextRef.current = audioContext;
+      const analyser = audioContext.createAnalyser();
+      analyserRef.current = analyser;
+      const source = audioContext.createMediaStreamSource(stream);
+      source.connect(analyser);
+      
+      analyser.fftSize = 2048;
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+      
+      silenceStartRef.current = null;
+
+      const checkSilence = () => {
+        analyser.getByteTimeDomainData(dataArray);
+        
+        // Calculate RMS
+        let sum = 0;
+        for(let i = 0; i < bufferLength; i++) {
+            const x = dataArray[i] - 128;
+            sum += x * x;
+        }
+        const rms = Math.sqrt(sum / bufferLength);
+
+        // Threshold for silence
+        if (rms < 5) {
+            if (!silenceStartRef.current) {
+                silenceStartRef.current = Date.now();
+            } else if (Date.now() - silenceStartRef.current > 2500) { // 2.5 seconds for Part 1 (shorter answers usually)
+                stopRecording(); 
+                return; 
+            }
+        } else {
+            silenceStartRef.current = null;
+        }
+        
+        animationFrameRef.current = requestAnimationFrame(checkSilence);
+      };
 
       mediaRecorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
@@ -208,165 +280,238 @@ function SpeakingPart1Content() {
         const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
         setAudioBlob(blob);
         stream.getTracks().forEach(track => track.stop());
+        
+        if (audioContext.state !== 'closed') {
+            audioContext.close();
+        }
+        if (animationFrameRef.current) {
+            cancelAnimationFrame(animationFrameRef.current);
+        }
+        
+        // Auto-submit after stop
+        handleAnswerSubmit(blob);
       };
 
       mediaRecorder.start();
       setIsRecording(true);
       setError(null);
+      
+      checkSilence();
+      
     } catch (err) {
       setError('Microphone access denied');
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
     }
   };
 
-  const ExaminerAvatar = ({ speaking }: { speaking: boolean }) => (
-    <div className="flex flex-col items-center justify-center mb-6">
-      <div className={`relative w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center border-4 ${speaking ? 'border-blue-500 animate-pulse' : 'border-blue-100'}`}>
-        {speaking && (
-          <div className="absolute inset-0 rounded-full bg-blue-500/20 animate-ping" />
-        )}
-        <Volume2 className={`w-8 h-8 ${speaking ? 'text-blue-500' : 'text-blue-300'}`} />
-      </div>
-      <p className="text-xs font-bold text-slate-400 mt-2 uppercase tracking-wider">
-        {speaking ? "Examiner Speaking" : "Examiner"}
-      </p>
-    </div>
-  );
+  // --- Render Helpers ---
+
+  const renderContent = () => {
+    if (stage === 'completed') {
+        if (!finalEvaluation) {
+             return (
+                <div className="max-w-2xl mx-auto space-y-6">
+                    <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 text-center space-y-4">
+                         <h2 className="text-xl font-bold text-slate-900">Session Ended</h2>
+                         <p className="text-slate-600">Please check your dashboard for results.</p>
+                         <div className="pt-6 flex gap-3 justify-center">
+                            <CtaButton onClick={() => router.push('/dashboard/speaking')}>
+                                Back to Dashboard
+                            </CtaButton>
+                        </div>
+                    </div>
+                </div>
+             );
+        }
+
+        const evalData = finalEvaluation.evaluation;
+
+        return (
+            <div className="max-w-2xl mx-auto space-y-6">
+                <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 text-center space-y-4">
+                    <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto text-green-600 mb-4">
+                        <MessageCircle className="w-8 h-8" />
+                    </div>
+                    <h2 className="text-2xl font-bold text-slate-900">Interview Completed</h2>
+                    <div className="text-3xl font-bold text-primary">Band {evalData.overall_band}</div>
+                    <p className="text-slate-600">
+                        You have completed Part 1. Here is a summary of your performance.
+                    </p>
+                    
+                    {/* Strengths & Weaknesses Summary */}
+                    <div className="text-left space-y-4 mt-8 bg-slate-50 p-6 rounded-xl border border-slate-100">
+                        {evalData.strengths && evalData.strengths.length > 0 && (
+                            <div>
+                                <h4 className="font-bold text-slate-700 text-sm mb-2">Strengths</h4>
+                                <ul className="list-disc list-inside text-sm text-slate-600 space-y-1">
+                                    {evalData.strengths.slice(0, 3).map((s: string, i: number) => (
+                                        <li key={i}>{s}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                         {evalData.improvements && evalData.improvements.length > 0 && (
+                            <div className="mt-4">
+                                <h4 className="font-bold text-slate-700 text-sm mb-2">Areas for Improvement</h4>
+                                <ul className="list-disc list-inside text-sm text-slate-600 space-y-1">
+                                    {evalData.improvements.slice(0, 3).map((s: string, i: number) => (
+                                        <li key={i}>{s}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="pt-6 flex gap-3 justify-center">
+                        <CtaButton onClick={() => router.push('/dashboard/speaking')}>
+                            Back to Dashboard
+                        </CtaButton>
+                        <CtaButton onClick={() => router.push(`/feedback?id=${finalEvaluation.submissionId}&type=speaking`)} variant="outline">
+                             View Full Report
+                        </CtaButton>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+
+    return (
+        <div className="max-w-2xl mx-auto space-y-8">
+            {/* Examiner Avatar/Visual */}
+            <div className="flex flex-col items-center gap-4">
+                <div className={`w-32 h-32 rounded-full border-4 flex items-center justify-center relative overflow-hidden transition-all ${
+                    isSpeaking ? 'border-primary shadow-lg scale-105' : 'border-slate-200'
+                }`}>
+                    <div className="absolute inset-0 bg-slate-100 animate-pulse opacity-50"></div>
+                    <span className="relative z-10 text-4xl">👨‍🏫</span>
+                    
+                    {isSpeaking && (
+                        <div className="absolute bottom-2 right-2 w-6 h-6 bg-primary rounded-full flex items-center justify-center animate-bounce">
+                           <Volume2 className="w-3 h-3 text-white" />
+                        </div>
+                    )}
+                </div>
+                
+                <div className="text-center space-y-2">
+                    <h2 className="text-xl font-bold text-slate-900">Examiner Max</h2>
+                    <p className="text-slate-500 h-6">
+                        {isSpeaking ? 'Speaking...' : stage === 'recording' ? 'Listening...' : stage === 'processing' ? 'Evaluating...' : stage === 'feedback_spoken' ? 'Giving Feedback...' : 'Waiting...'}
+                    </p>
+                </div>
+            </div>
+
+            {/* Status Display */}
+            {stage === 'idle' && (
+                <div className="text-center space-y-6">
+                    <p className="text-lg text-slate-600">
+                        The examiner will ask you several questions about <strong>{topic.title}</strong>.
+                    </p>
+                    <CtaButton onClick={startSession} size="large" showArrow>
+                        Start Interview
+                    </CtaButton>
+                </div>
+            )}
+
+            {stage === 'asking' && (
+                <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100 text-center animate-in fade-in slide-in-from-bottom-4">
+                    <p className="text-blue-800 font-medium">Listening to question...</p>
+                </div>
+            )}
+
+            {(stage === 'recording' || stage === 'processing' || stage === 'feedback_spoken') && (
+                <div className="space-y-6">
+                    <div className="bg-white p-8 rounded-2xl shadow-lg border border-slate-100 text-center space-y-6">
+                        <h3 className="text-lg font-medium text-slate-900">
+                            {stage === 'processing' ? 'Processing your answer...' : 
+                             stage === 'feedback_spoken' ? 'Feedback' : 'Your turn to speak'}
+                        </h3>
+                        
+                        {stage === 'processing' ? (
+                            <div className="flex justify-center py-8">
+                                <Loader2 className="w-12 h-12 text-primary animate-spin" />
+                            </div>
+                        ) : stage === 'feedback_spoken' ? (
+                             <div className="flex flex-col items-center py-4">
+                                <div className="text-3xl font-bold text-primary mb-2">Band {finalEvaluation?.evaluation?.overall_band}</div>
+                                <p className="text-slate-500">Listen to the examiner's summary...</p>
+                             </div>
+                        ) : (
+                            <>
+                                {/* Visualizer placeholder */}
+                                <div className="h-16 flex items-center justify-center gap-1">
+                                    {[1,2,3,4,5,6,7,8].map(i => (
+                                        <div key={i} className={`w-2 bg-primary rounded-full transition-all duration-100 ${
+                                            isRecording ? 'animate-pulse' : 'h-2'
+                                        }`} style={{ height: isRecording ? `${Math.random() * 40 + 10}px` : '8px' }}></div>
+                                    ))}
+                                </div>
+
+                                <div className="flex flex-col items-center gap-4">
+                                    <p className="text-sm text-slate-500 animate-pulse">
+                                       {isRecording ? "Listening to your answer..." : "Preparing..."}
+                                    </p>
+                                    
+                                    {isRecording && (
+                                        <button
+                                            onClick={stopRecording}
+                                            className="px-6 py-2 rounded-full bg-slate-100 text-slate-600 text-sm font-medium hover:bg-slate-200 transition-colors"
+                                        >
+                                            I'm done speaking
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 pb-20">
-      <div className="max-w-md mx-auto space-y-6">
-        <header className="pt-4 text-center">
-          <h1 className="text-xl font-bold text-slate-900">Part 1: Interview</h1>
-          <p className="text-sm text-slate-500">{topic.title}</p>
-        </header>
-
-        {stage === 'idle' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm text-center">
-             <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <MessageCircle className="w-8 h-8" />
-             </div>
-             <h2 className="text-lg font-bold text-slate-900 mb-2">Ready to start?</h2>
-             <p className="text-slate-600 text-sm mb-6">
-               The examiner will ask you {questions.length} questions about {topic.title}. 
-               Answer naturally as if you are in a real conversation.
-             </p>
-             <CtaButton onClick={startSession} className="w-full">
-                <Play className="w-4 h-4 mr-2" />
-                Start Interview
-             </CtaButton>
+    <div className="min-h-screen bg-slate-50 pb-24">
+      {/* Header */}
+      <header className="px-6 py-4 bg-white border-b border-slate-100">
+        <div className="max-w-4xl mx-auto flex items-center justify-between">
+          <button onClick={() => router.back()} className="p-2 -ml-2 rounded-full hover:bg-slate-50 text-slate-500">
+             <ArrowRight className="w-5 h-5 rotate-180" />
+          </button>
+          <div className="text-sm font-medium text-slate-500">
+            Part 1: Interview
           </div>
-        )}
+          <div className="w-9"></div>
+        </div>
+      </header>
 
-        {stage !== 'idle' && stage !== 'completed' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm min-h-[400px] flex flex-col">
-             
-             {/* Progress */}
-             <div className="flex gap-1 mb-8">
-               {questions.map((_, i) => (
-                 <div key={i} className={`h-1 flex-1 rounded-full transition-colors ${i <= currentQuestionIndex ? 'bg-blue-500' : 'bg-slate-100'}`} />
-               ))}
-             </div>
-
-             <div className="flex-1 flex flex-col items-center justify-center">
-               {stage === 'asking' && (
-                 <>
-                   <ExaminerAvatar speaking={isSpeaking} />
-                   <p className="text-center text-slate-900 font-medium animate-fade-in">
-                     "{questions[currentQuestionIndex]}"
-                   </p>
-                 </>
-               )}
-
-               {stage === 'recording' && (
-                  <div className="flex flex-col items-center w-full animate-fade-in">
-                     <p className="text-sm text-slate-500 mb-8 text-center">
-                         "{questions[currentQuestionIndex]}"
-                     </p>
-                     
-                     {!audioBlob ? (
-                       <button
-                         onClick={isRecording ? stopRecording : startRecording}
-                         className={`w-20 h-20 rounded-full flex items-center justify-center transition-all transform hover:scale-105 active:scale-95 ${
-                           isRecording 
-                             ? 'bg-red-500 shadow-red-200 shadow-xl animate-pulse' 
-                             : 'bg-blue-500 shadow-blue-200 shadow-xl'
-                         }`}
-                       >
-                         {isRecording ? <Square className="w-8 h-8 text-white" /> : <Mic className="w-8 h-8 text-white" />}
-                       </button>
-                     ) : (
-                       <div className="flex flex-col gap-3 w-full">
-                          <button 
-                            onClick={() => setAudioBlob(null)}
-                            className="text-slate-400 text-sm font-medium hover:text-slate-600"
-                          >
-                            Re-record
-                          </button>
-                          <CtaButton onClick={handleAnswerSubmitWithEval} className="w-full">
-                            Submit Answer <ArrowRight className="w-4 h-4 ml-2" />
-                          </CtaButton>
-                       </div>
-                     )}
-                     
-                     <p className="mt-6 text-xs font-bold text-slate-400 uppercase tracking-widest">
-                       {isRecording ? "Recording..." : audioBlob ? "Recorded" : "Your Turn"}
-                     </p>
-                  </div>
-               )}
-
-               {stage === 'processing' && (
-                 <div className="flex flex-col items-center">
-                   <Loader2 className="w-10 h-10 text-blue-500 animate-spin mb-4" />
-                   <p className="text-sm text-slate-500">Processing answer...</p>
-                 </div>
-               )}
-             </div>
-          </div>
-        )}
-
-        {stage === 'completed' && (
-           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm text-center">
-              <h2 className="text-xl font-bold text-slate-900 mb-4">Interview Complete</h2>
-              <div className="space-y-4 mb-6 text-left">
-                {sessionTranscripts.map((item, i) => (
-                  <div key={i} className="bg-slate-50 p-3 rounded-lg text-sm">
-                    <p className="font-bold text-slate-700 mb-1">Q: {item.question}</p>
-                    <p className="text-slate-600">A: {item.answer}</p>
-                    <div className="mt-2 flex gap-2">
-                      <span className={`text-xs px-2 py-0.5 rounded ${evaluations[i]?.overall_band >= 7 ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
-                        Band {evaluations[i]?.overall_band}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <CtaButton onClick={() => router.push('/dashboard/speaking')} className="w-full">
-                Back to Hub
-              </CtaButton>
-           </div>
-        )}
-
+      <main className="max-w-4xl mx-auto px-4 py-8">
         {error && (
-          <div className="flex items-center gap-2 text-red-500 text-sm bg-red-50 px-4 py-2 rounded-lg justify-center">
-            <AlertCircle className="w-4 h-4" />
-            {error}
-          </div>
+            <div className="mb-6 p-4 bg-red-50 border border-red-100 rounded-xl flex items-start gap-3 text-red-600">
+                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                <p className="text-sm">{error}</p>
+            </div>
         )}
-      </div>
+
+        {renderContent()}
+      </main>
     </div>
   );
 }
 
 export default function SpeakingPart1Page() {
   return (
-    <Suspense fallback={<div className="flex justify-center p-8"><Loader2 className="animate-spin" /></div>}>
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+      </div>
+    }>
       <SpeakingPart1Content />
     </Suspense>
   );
