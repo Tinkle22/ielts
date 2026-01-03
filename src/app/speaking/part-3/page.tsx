@@ -44,14 +44,12 @@ function SpeakingPart3Content() {
     };
   }, [cancel]);
 
+  // Removed duplicate hook calls and refs declarations
   const [silenceTimer, setSilenceTimer] = useState<NodeJS.Timeout | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const silenceStartRef = useRef<number | null>(null);
   const animationFrameRef = useRef<number | null>(null);
-
-  // Hooks
-  const { speak, cancel, isSpeaking } = useTTS();
 
   useEffect(() => {
     return () => {
@@ -152,13 +150,20 @@ function SpeakingPart3Content() {
 
   const startRecording = async () => {
     try {
+      // Guard against server-side execution (redundant but safe)
+      if (typeof window === 'undefined' || !navigator.mediaDevices) {
+        setError("Audio recording not supported on this device");
+        return;
+      }
+
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
 
       // Setup Silence Detection
-      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      const audioContext = new AudioContextClass();
       audioContextRef.current = audioContext;
       const analyser = audioContext.createAnalyser();
       analyserRef.current = analyser;
