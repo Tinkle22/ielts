@@ -39,11 +39,62 @@ export async function POST(request: Request) {
     }
 
     const formData = await request.formData();
+    const mode = formData.get('mode'); // 'transcribe', 'finalize_session', or undefined (default)
     const audioFile = formData.get('audio') as File;
     const targetBand = formData.get('targetBand') as string;
     const topic = formData.get('topic') as string;
     const part = formData.get('part') as string;
 
+    // --- MODE: Transcribe Only ---
+    if (mode === 'transcribe') {
+        if (!audioFile) {
+            return NextResponse.json({ error: 'No audio file provided' }, { status: 400 });
+        }
+        const transcript = await transcribeAudio(audioFile);
+        return NextResponse.json({ transcript: transcript || "" });
+    }
+
+    // --- MODE: Finalize Session (Part 3 - Text based) ---
+    if (mode === 'finalize_session') {
+        const sessionDataStr = formData.get('sessionData') as string;
+        if (!sessionDataStr) {
+             return NextResponse.json({ error: 'No session data' }, { status: 400 });
+        }
+        const sessionData = JSON.parse(sessionDataStr); // Array of { question, answer }
+
+        // Construct full transcript
+        const fullTranscript = sessionData.map((item: any) => 
+            `Examiner: ${item.question}\nCandidate: ${item.answer}`
+        ).join('\n\n');
+
+        // Evaluate
+        const evaluation = await evaluateSpeaking(fullTranscript, targetBand || '7.0', topic, part);
+
+        // Save
+        const { data: submission, error: saveError } = await supabase
+            .from('speaking_submissions')
+            .insert({
+                user_id: user.id,
+                transcript: fullTranscript,
+                overall_band: evaluation.overall_band,
+                fluency: evaluation.fluency,
+                pronunciation: evaluation.pronunciation,
+                grammar: evaluation.grammar,
+                vocabulary: evaluation.vocabulary,
+                feedback: evaluation,
+            })
+            .select()
+            .single();
+
+        if (saveError) console.error('DB Save Error:', saveError);
+
+        return NextResponse.json({ 
+            submissionId: submission?.id,
+            evaluation: evaluation
+        });
+    }
+
+    // --- MODE: Default (Transcribe + Evaluate Single File) ---
     if (!audioFile) {
         return NextResponse.json({ error: 'No audio file provided' }, { status: 400 });
     }

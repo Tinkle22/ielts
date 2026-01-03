@@ -29,7 +29,7 @@ function SpeakingPart3Content() {
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [recordedAnswers, setRecordedAnswers] = useState<{question: string, blob: Blob}[]>([]);
-  const recordedAnswersRef = useRef<{question: string, blob: Blob}[]>([]);
+  const recordedAnswersRef = useRef<{question: string, blob: Blob, transcriptPromise?: Promise<string>}[]>([]);
   const [finalEvaluation, setFinalEvaluation] = useState<any>(null);
 
   // Refs
@@ -108,12 +108,41 @@ function SpeakingPart3Content() {
 
   const handleAnswerSubmit = async (blobToSubmit?: Blob) => {
       const blob = blobToSubmit || audioBlob;
-      if (!blob) return;
+      // Note: We proceed even if blob is null/empty to record a "skipped" answer
       
       const idx = currentQuestionIndexRef.current;
+      const question = questions[idx];
+      
+      let transcriptPromise: Promise<string>;
+
+      if (blob && blob.size > 0) {
+          // Start transcription immediately
+          const formData = new FormData();
+          formData.append('audio', blob);
+          formData.append('mode', 'transcribe');
+          
+          // We don't await here to keep the UI fluid
+          transcriptPromise = fetch('/api/speaking/evaluate', {
+              method: 'POST',
+              body: formData
+          })
+          .then(async res => {
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || 'Transcription failed');
+              return data.transcript || "";
+          })
+          .catch(err => {
+              console.error("Transcription failed", err);
+              return "(Audio transcription failed)";
+          });
+      } else {
+          transcriptPromise = Promise.resolve("(No answer provided)");
+      }
+
       const newAnswer = {
           question: questions[idx],
-          blob: blob
+          blob: blob || new Blob([]),
+          transcriptPromise
       };
 
       // Store the answer in state and ref
@@ -125,7 +154,6 @@ function SpeakingPart3Content() {
       // Check if we have more questions
       if (idx + 1 < questions.length) {
           // Transition to next question
-          // Optional: Add randomized acknowledgement
           const acknowledgments = ["Okay.", "Right.", "I see.", "Thank you."];
           const randomAck = acknowledgments[Math.floor(Math.random() * acknowledgments.length)];
           
@@ -141,16 +169,27 @@ function SpeakingPart3Content() {
       const answers = recordedAnswersRef.current;
       if (answers.length === 0) return;
       
+      // Wait for all transcriptions to complete
+      let sessionData;
+      try {
+          sessionData = await Promise.all(
+            answers.map(async (a) => ({
+                question: a.question,
+                answer: await (a.transcriptPromise || Promise.resolve(""))
+            }))
+          );
+      } catch (e) {
+          console.error("Error resolving transcripts", e);
+          setError("Some answers could not be processed.");
+          setStage('completed');
+          return;
+      }
+      
       const formData = new FormData();
-      
-      // Combine blobs
-      const combinedBlob = new Blob(answers.map(a => a.blob), { type: 'audio/webm' });
-      formData.append('audio', combinedBlob, 'part3_full.webm');
+      formData.append('mode', 'finalize_session');
+      formData.append('sessionData', JSON.stringify(sessionData));
       formData.append('targetBand', profile?.target_band || '7.0');
-      
-      // Construct topic context
-      const topicContext = `Part 3 Discussion: ${topic.title}\n\nQuestions asked:\n${answers.map((a, i) => `${i+1}. ${a.question}`).join('\n')}`;
-      formData.append('topic', topicContext);
+      formData.append('topic', topic.title);
       formData.append('part', '3');
 
       try {
@@ -179,8 +218,6 @@ function SpeakingPart3Content() {
       } catch (err: any) {
           console.error(err);
           setError(err.message);
-          // If failed, maybe stay in processing or go to completed with error?
-          // Let's go to completed but show error
           setStage('completed'); 
       }
   };
@@ -212,34 +249,35 @@ function SpeakingPart3Content() {
       const source = audioContext.createMediaStreamSource(stream);
       source.connect(analyser);
       
-      analyser.fftSize = 256;
+      analyser.fftSize = 2048; // Increased window for better time-domain resolution
       const bufferLength = analyser.frequencyBinCount;
       const dataArray = new Uint8Array(bufferLength);
       
       silenceStartRef.current = null;
 
       const checkSilence = () => {
-        analyser.getByteFrequencyData(dataArray);
+        analyser.getByteTimeDomainData(dataArray); // Use TimeDomain for better volume detection
         
-        // Calculate average volume
+        // Calculate RMS (Root Mean Square) volume
         let sum = 0;
         for(let i = 0; i < bufferLength; i++) {
-            sum += dataArray[i];
+            const x = dataArray[i] - 128; // Center at 0 (128 is silence in 8-bit)
+            sum += x * x;
         }
-        const average = sum / bufferLength;
+        const rms = Math.sqrt(sum / bufferLength);
 
-        // Threshold for silence (adjustable)
-        // 10 is very quiet, 20 is background noise
-        if (average < 15) {
+        // Threshold for silence (RMS value)
+        // 5 is a safe threshold for "quiet but present" vs "background noise"
+        if (rms < 5) {
             if (!silenceStartRef.current) {
                 silenceStartRef.current = Date.now();
-            } else if (Date.now() - silenceStartRef.current > 2500) { // 2.5 seconds of silence
+            } else if (Date.now() - silenceStartRef.current > 3500) { // Increased to 3.5 seconds
                 // Stop recording
                 stopRecording(); 
                 return; 
             }
         } else {
-            silenceStartRef.current = null; // Reset if noise detected
+            silenceStartRef.current = null; // Reset if noise/speech detected
         }
         
         animationFrameRef.current = requestAnimationFrame(checkSilence);
