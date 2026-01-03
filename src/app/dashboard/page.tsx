@@ -16,12 +16,14 @@ import {
   ChevronRight,
   Target,
   LogOut,
-  LineChart
+  LineChart,
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { NotificationBell } from '@/components/NotificationBell';
+import { SPEAKING_TIPS } from '@/lib/speakingTipsData';
 
 // --- Helpers ---
 
@@ -183,24 +185,35 @@ const FeedbackSnapshot = ({ insights }: { insights: string[] }) => (
   </div>
 );
 
-const HabitCard = () => (
-  <div className="bg-slate-900 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden">
-    <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 blur-3xl rounded-full -mr-16 -mt-16" />
-    
-    <div className="relative z-10">
-      <div className="flex items-center gap-2 mb-2 text-primary-foreground/80">
-        <Target className="w-4 h-4" />
-        <span className="text-xs font-bold uppercase tracking-wider">Today's Focus</span>
+const DailyTipCard = () => {
+  // Simple daily rotation
+  const [dayOfYear] = React.useState(() => Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000));
+  const tip = SPEAKING_TIPS[dayOfYear % SPEAKING_TIPS.length];
+
+  return (
+    <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden group">
+      <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 blur-3xl rounded-full -mr-16 -mt-16" />
+      
+      <div className="relative z-10">
+        <div className="flex items-center gap-2 mb-3 text-indigo-100">
+          <Sparkles className="w-4 h-4 text-amber-300" />
+          <span className="text-xs font-bold uppercase tracking-wider">Daily Coach Tip</span>
+        </div>
+        
+        <p className="text-lg font-medium mb-4 line-clamp-3 leading-relaxed">
+          "{tip.tip}"
+        </p>
+        
+        <Link href="/dashboard/speaking-tips">
+          <button className="bg-white/10 hover:bg-white/20 backdrop-blur-md text-white border border-white/10 px-4 py-2 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 group-hover:pl-5">
+            View More Tips
+            <ChevronRight className="w-4 h-4 opacity-70" />
+          </button>
+        </Link>
       </div>
-      <h3 className="text-xl font-bold mb-4 leading-tight">Improve coherence in Writing Task 2</h3>
-      <Link href="/dashboard/writing">
-        <button className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors">
-          Practice Now
-        </button>
-      </Link>
     </div>
-  </div>
-);
+  );
+};
 
 // --- Main Page ---
 
@@ -393,7 +406,7 @@ export default function DashboardPage() {
 
         {/* 5. Today's Focus (Mobile Priority) */}
         <section className="md:hidden">
-          <HabitCard />
+          <DailyTipCard />
         </section>
 
         {/* 3. Skill Cards */}
@@ -422,7 +435,7 @@ export default function DashboardPage() {
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FeedbackSnapshot insights={stats.insights} />
           <div className="hidden md:block">
-            <HabitCard />
+            <DailyTipCard />
           </div>
         </section>
 

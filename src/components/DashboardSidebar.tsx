@@ -12,7 +12,8 @@ import {
   LogOut,
   Settings,
   Menu,
-  Bell
+  Bell,
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -21,6 +22,7 @@ const navItems = [
   { icon: Home, label: 'Home', href: '/dashboard' },
   { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
   { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
+  { icon: Sparkles, label: 'Tips', href: '/dashboard/speaking-tips' },
   { icon: MessageSquare, label: 'Messages', href: '/dashboard/messages' },
   { icon: LineChart, label: 'History', href: '/dashboard/history' },
 ];
