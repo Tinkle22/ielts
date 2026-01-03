@@ -11,7 +11,7 @@ import { CtaButton } from '@/components/ui/CtaButton';
 import { SPEAKING_PART_1_TOPICS } from '@/lib/constants';
 import { useTTS } from '@/hooks/useTTS';
 
-type Stage = 'idle' | 'greeting' | 'id_check' | 'transition' | 'asking' | 'recording' | 'processing' | 'completed';
+type Stage = 'idle' | 'asking' | 'recording' | 'processing' | 'completed';
 
 function SpeakingPart1Content() {
   const { user, profile } = useAuth();
@@ -24,7 +24,6 @@ function SpeakingPart1Content() {
   // State
   const [stage, setStage] = useState<Stage>('idle');
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [introStep, setIntroStep] = useState<'greeting' | 'id_check' | 'transition' | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,40 +48,14 @@ function SpeakingPart1Content() {
   // --- Interaction Logic ---
 
   const startSession = () => {
-    setStage('greeting');
-    setIntroStep('greeting');
-    speak(
-      "Good afternoon. My name is Sarah. Could you tell me your full name, please?",
-      () => {
-        setStage('recording');
-      }
-    );
-  };
-
-  const handleIntroSubmit = () => {
-      // Logic for handling intro steps
-      if (introStep === 'greeting') {
-        setStage('processing');
-        // Simulate processing
-        setTimeout(() => {
-            setIntroStep('id_check');
-            setStage('id_check');
-            setAudioBlob(null);
-            speak("Thank you. And can I see your identification, please?", () => {
-                setStage('recording');
-            });
-        }, 1000);
-      } else if (introStep === 'id_check') {
-          setStage('processing');
-          setTimeout(() => {
-              setIntroStep('transition');
-              setStage('transition');
-              setAudioBlob(null);
-              speak(`Thank you, that's fine. Now, in this first part, I'd like to ask you some questions about ${topic.title}. Let's begin.`, () => {
-                  askQuestion(0);
-              });
-          }, 1000);
-      }
+    setStage('asking');
+    // Combine intro and first question for a continuous flow
+    const introText = `Hello, I'm Max. I'll be your examiner today. In this part, I'd like to ask you some questions about ${topic.title}. Let's begin.`;
+    
+    speak(introText, () => {
+       // After intro, ask the first question immediately
+       askQuestion(0);
+    });
   };
 
   const askQuestion = (index: number) => {
@@ -163,48 +136,6 @@ function SpeakingPart1Content() {
   
   const [sessionTranscripts, setSessionTranscripts] = useState<{question: string, answer: string}[]>([]);
 
-  const handleAnswerSubmit = async () => {
-      if (!audioBlob) return;
-      
-      // We'll treat 'processing' state here as "Saving response..."
-      setStage('processing');
-      
-      const formData = new FormData();
-      formData.append('audio', audioBlob, 'part1.webm');
-      formData.append('targetBand', profile?.target_band || '7.0');
-      // We don't need evaluation yet, just transcription.
-      // We can add a flag `onlyTranscribe=true` to the API or create a new util.
-      // Using existing API which evaluates might be wasteful but works.
-      // Let's use the API but ignore evaluation for intermediate steps, or just use it.
-      
-      formData.append('topic', questions[currentQuestionIndex]); 
-
-      try {
-          const response = await fetch('/api/speaking/evaluate', {
-              method: 'POST',
-              body: formData,
-          });
-          
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error);
-          
-          setSessionTranscripts(prev => [...prev, {
-              question: questions[currentQuestionIndex],
-              answer: data.transcript
-          }]);
-          
-          setAudioBlob(null);
-          
-          // Move to next
-          askQuestion(currentQuestionIndex + 1);
-          
-      } catch (err: any) {
-          console.error(err);
-          setError(err.message);
-          setStage('recording'); // retry
-      }
-  };
-
   const submitAll = async () => {
       // Actually we already have the transcripts in `sessionTranscripts`.
       // We just need to aggregate them and get a final score if we want, 
@@ -225,12 +156,6 @@ function SpeakingPart1Content() {
   const handleAnswerSubmitWithEval = async () => {
       if (!audioBlob) return;
       
-      // If we are in intro stages, use handleIntroSubmit
-      if (introStep === 'greeting' || introStep === 'id_check') {
-          handleIntroSubmit();
-          return;
-      }
-
       setStage('processing');
       
       const formData = new FormData();
@@ -350,41 +275,19 @@ function SpeakingPart1Content() {
              </div>
 
              <div className="flex-1 flex flex-col items-center justify-center">
-               {(stage === 'greeting' || stage === 'id_check' || stage === 'transition' || stage === 'asking') && (
+               {stage === 'asking' && (
                  <>
                    <ExaminerAvatar speaking={isSpeaking} />
-                   {stage === 'greeting' && (
-                       <p className="text-center text-slate-900 font-medium animate-fade-in">
-                           "Good afternoon. My name is Sarah. Could you tell me your full name, please?"
-                       </p>
-                   )}
-                   {stage === 'id_check' && (
-                       <p className="text-center text-slate-900 font-medium animate-fade-in">
-                           "Thank you. And can I see your identification, please?"
-                       </p>
-                   )}
-                   {stage === 'transition' && (
-                       <p className="text-center text-slate-900 font-medium animate-fade-in">
-                           "Thank you, that's fine. Now, in this first part, I'd like to ask you some questions about {topic.title}."
-                       </p>
-                   )}
-                   {stage === 'asking' && (
-                     <p className="text-center text-slate-900 font-medium animate-fade-in">
-                       "{questions[currentQuestionIndex]}"
-                     </p>
-                   )}
+                   <p className="text-center text-slate-900 font-medium animate-fade-in">
+                     "{questions[currentQuestionIndex]}"
+                   </p>
                  </>
                )}
 
                {stage === 'recording' && (
                   <div className="flex flex-col items-center w-full animate-fade-in">
                      <p className="text-sm text-slate-500 mb-8 text-center">
-                         {introStep === 'greeting' 
-                             ? '"Good afternoon. My name is Sarah. Could you tell me your full name, please?"'
-                             : introStep === 'id_check' 
-                                 ? '"Thank you. And can I see your identification, please?"' 
-                                 : `"${questions[currentQuestionIndex]}"`
-                         }
+                         "{questions[currentQuestionIndex]}"
                      </p>
                      
                      {!audioBlob ? (
