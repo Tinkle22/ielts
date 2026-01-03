@@ -11,7 +11,7 @@ import { CtaButton } from '@/components/ui/CtaButton';
 import { SPEAKING_PART_3_TOPICS } from '@/lib/constants';
 import { useTTS } from '@/hooks/useTTS';
 
-type Stage = 'idle' | 'intro' | 'asking' | 'recording' | 'processing' | 'completed';
+type Stage = 'idle' | 'intro' | 'asking' | 'recording' | 'processing' | 'feedback_spoken' | 'completed';
 
 function SpeakingPart3Content() {
   const { user, profile } = useAuth();
@@ -28,10 +28,10 @@ function SpeakingPart3Content() {
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sessionTranscripts, setSessionTranscripts] = useState<{question: string, answer: string, submissionId?: string}[]>([]);
-  const [evaluations, setEvaluations] = useState<any[]>([]);
-  const [feedbackData, setFeedbackData] = useState<any>(null);
-  
+  const [recordedAnswers, setRecordedAnswers] = useState<{question: string, blob: Blob}[]>([]);
+  const recordedAnswersRef = useRef<{question: string, blob: Blob}[]>([]);
+  const [finalEvaluation, setFinalEvaluation] = useState<any>(null);
+
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -98,23 +98,59 @@ function SpeakingPart3Content() {
     }, 800);
   };
 
-  const finishTest = () => {
-    setStage('completed');
-    speak("Thank you. That is the end of the speaking test. Please check your results below.");
+  const finishTest = async () => {
+    setStage('processing');
+    speak("Thank you. That is the end of the speaking test. Please wait while I evaluate your performance.");
+    
+    // Submit all answers
+    await submitFullSession();
   };
 
-  // Modified handleAnswerSubmit to be called automatically
   const handleAnswerSubmit = async (blobToSubmit?: Blob) => {
       const blob = blobToSubmit || audioBlob;
       if (!blob) return;
       
-      setStage('processing');
+      const idx = currentQuestionIndexRef.current;
+      const newAnswer = {
+          question: questions[idx],
+          blob: blob
+      };
+
+      // Store the answer in state and ref
+      setRecordedAnswers(prev => [...prev, newAnswer]);
+      recordedAnswersRef.current.push(newAnswer);
+      
+      setAudioBlob(null);
+      
+      // Check if we have more questions
+      if (idx + 1 < questions.length) {
+          // Transition to next question
+          // Optional: Add randomized acknowledgement
+          const acknowledgments = ["Okay.", "Right.", "I see.", "Thank you."];
+          const randomAck = acknowledgments[Math.floor(Math.random() * acknowledgments.length)];
+          
+          speak(randomAck, () => {
+              askQuestion(idx + 1);
+          });
+      } else {
+          finishTest();
+      }
+  };
+
+  const submitFullSession = async () => {
+      const answers = recordedAnswersRef.current;
+      if (answers.length === 0) return;
       
       const formData = new FormData();
-      const idx = currentQuestionIndexRef.current; // Use Ref for fresh index
-      formData.append('audio', blob, 'part3.webm');
+      
+      // Combine blobs
+      const combinedBlob = new Blob(answers.map(a => a.blob), { type: 'audio/webm' });
+      formData.append('audio', combinedBlob, 'part3_full.webm');
       formData.append('targetBand', profile?.target_band || '7.0');
-      formData.append('topic', questions[idx]); 
+      
+      // Construct topic context
+      const topicContext = `Part 3 Discussion: ${topic.title}\n\nQuestions asked:\n${answers.map((a, i) => `${i+1}. ${a.question}`).join('\n')}`;
+      formData.append('topic', topicContext);
       formData.append('part', '3');
 
       try {
@@ -126,27 +162,30 @@ function SpeakingPart3Content() {
           const data = await response.json();
           if (!response.ok) throw new Error(data.error);
           
-          setSessionTranscripts(prev => [...prev, {
-              question: questions[idx],
-              answer: data.transcript,
-              submissionId: data.submissionId
-          }]);
-          setEvaluations(prev => [...prev, data.evaluation]);
-          setFeedbackData(data); 
+          setFinalEvaluation(data);
+          setStage('feedback_spoken');
           
-          setAudioBlob(null);
+          // Speak feedback summary
+          const evalData = data.evaluation;
+          const feedbackText = `I have analyzed your speaking. You achieved an overall Band ${evalData.overall_band}. 
+          ${evalData.strengths?.[0] ? `One of your strengths is: ${evalData.strengths[0]}.` : ''}
+          ${evalData.improvements?.[0] ? `However, ${evalData.improvements[0]}.` : ''}
+          Please review the full report for details.`;
           
-          // Smooth transition to next question
-          // We can add a small acknowledgment here if we want, but for speed we go to next
-          // Example: speak("Okay.", () => askQuestion(...))
-          askQuestion(idx + 1);
+          speak(feedbackText, () => {
+             setStage('completed');
+          });
           
       } catch (err: any) {
           console.error(err);
           setError(err.message);
-          setStage('recording'); // retry if failed
+          // If failed, maybe stay in processing or go to completed with error?
+          // Let's go to completed but show error
+          setStage('completed'); 
       }
   };
+
+
 
 
   // --- Recording with Silence Detection ---
@@ -249,10 +288,24 @@ function SpeakingPart3Content() {
 
   const renderContent = () => {
     if (stage === 'completed') {
-        // Calculate average scores if needed, or just show list
-        const avgBand = evaluations.length > 0 
-            ? (evaluations.reduce((acc, curr) => acc + (Number(curr?.overall_band) || 0), 0) / evaluations.length).toFixed(1)
-            : "0.0";
+        if (!finalEvaluation) {
+             // Fallback if no evaluation (e.g. error occurred)
+             return (
+                <div className="max-w-2xl mx-auto space-y-6">
+                    <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 text-center space-y-4">
+                         <h2 className="text-xl font-bold text-slate-900">Session Ended</h2>
+                         <p className="text-slate-600">Please check your dashboard for results.</p>
+                         <div className="pt-6 flex gap-3 justify-center">
+                            <CtaButton onClick={() => router.push('/dashboard/speaking')}>
+                                Back to Dashboard
+                            </CtaButton>
+                        </div>
+                    </div>
+                </div>
+             );
+        }
+
+        const evalData = finalEvaluation.evaluation;
 
         return (
             <div className="max-w-2xl mx-auto space-y-6">
@@ -261,51 +314,48 @@ function SpeakingPart3Content() {
                         <MessageCircle className="w-8 h-8" />
                     </div>
                     <h2 className="text-2xl font-bold text-slate-900">Session Completed</h2>
-                    <div className="text-3xl font-bold text-primary">Band {avgBand}</div>
+                    <div className="text-3xl font-bold text-primary">Band {evalData.overall_band}</div>
                     <p className="text-slate-600">
                         You have completed Part 3. Here is a summary of your performance.
                     </p>
                     
-                    <div className="text-left space-y-4 mt-8">
-                        {evaluations.map((evalItem, idx) => (
-                            <div key={idx} className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                                <p className="font-medium text-slate-900 text-sm mb-2">{sessionTranscripts[idx]?.question}</p>
-                                <div className="flex items-center gap-2 mb-2">
-                                    <span className="text-xs font-bold px-2 py-1 bg-blue-100 text-blue-700 rounded">
-                                        Band {evalItem?.overall_band || '?'}
-                                    </span>
-                                    {sessionTranscripts[idx]?.submissionId && (
-                                      <a 
-                                        href={`/feedback?id=${sessionTranscripts[idx]?.submissionId}&type=speaking`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
-                                      >
-                                        View Detailed Feedback <ArrowRight className="w-3 h-3" />
-                                      </a>
-                                    )}
-                                </div>
-                                <p className="text-sm text-slate-600 italic">"{sessionTranscripts[idx]?.answer}"</p>
-                                
-                                {evalItem?.improvements && evalItem.improvements.length > 0 && (
-                                  <div className="mt-3 pt-3 border-t border-slate-200">
-                                     <p className="text-xs font-bold text-slate-500 mb-1">Key Improvement:</p>
-                                     <p className="text-xs text-slate-600">{evalItem.improvements[0]}</p>
-                                  </div>
-                                )}
+                    {/* Strengths & Weaknesses Summary */}
+                    <div className="text-left space-y-4 mt-8 bg-slate-50 p-6 rounded-xl border border-slate-100">
+                        {evalData.strengths && evalData.strengths.length > 0 && (
+                            <div>
+                                <h4 className="font-bold text-slate-700 text-sm mb-2">Strengths</h4>
+                                <ul className="list-disc list-inside text-sm text-slate-600 space-y-1">
+                                    {evalData.strengths.slice(0, 3).map((s: string, i: number) => (
+                                        <li key={i}>{s}</li>
+                                    ))}
+                                </ul>
                             </div>
-                        ))}
+                        )}
+                         {evalData.improvements && evalData.improvements.length > 0 && (
+                            <div className="mt-4">
+                                <h4 className="font-bold text-slate-700 text-sm mb-2">Areas for Improvement</h4>
+                                <ul className="list-disc list-inside text-sm text-slate-600 space-y-1">
+                                    {evalData.improvements.slice(0, 3).map((s: string, i: number) => (
+                                        <li key={i}>{s}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                     </div>
 
                     <div className="pt-6 flex gap-3 justify-center">
                         <CtaButton onClick={() => router.push('/dashboard/speaking')}>
                             Back to Dashboard
                         </CtaButton>
+                        <CtaButton onClick={() => router.push(`/feedback?id=${finalEvaluation.submissionId}&type=speaking`)} variant="outline">
+                             View Full Report
+                        </CtaButton>
                     </div>
                 </div>
             </div>
         );
     }
+
 
     return (
         <div className="max-w-2xl mx-auto space-y-8">
@@ -327,7 +377,7 @@ function SpeakingPart3Content() {
                 <div className="text-center space-y-2">
                     <h2 className="text-xl font-bold text-slate-900">Examiner</h2>
                     <p className="text-slate-500 h-6">
-                        {isSpeaking ? 'Speaking...' : stage === 'recording' ? 'Listening...' : stage === 'processing' ? 'Evaluating...' : 'Waiting...'}
+                        {isSpeaking ? 'Speaking...' : stage === 'recording' ? 'Listening...' : stage === 'processing' ? 'Evaluating...' : stage === 'feedback_spoken' ? 'Giving Feedback...' : 'Waiting...'}
                     </p>
                 </div>
             </div>
@@ -350,17 +400,23 @@ function SpeakingPart3Content() {
                 </div>
             )}
 
-            {(stage === 'recording' || stage === 'processing') && (
+            {(stage === 'recording' || stage === 'processing' || stage === 'feedback_spoken') && (
                 <div className="space-y-6">
                     <div className="bg-white p-8 rounded-2xl shadow-lg border border-slate-100 text-center space-y-6">
                         <h3 className="text-lg font-medium text-slate-900">
-                            {stage === 'processing' ? 'Processing your answer...' : 'Your turn to speak'}
+                            {stage === 'processing' ? 'Processing your answer...' : 
+                             stage === 'feedback_spoken' ? 'Feedback' : 'Your turn to speak'}
                         </h3>
                         
                         {stage === 'processing' ? (
                             <div className="flex justify-center py-8">
                                 <Loader2 className="w-12 h-12 text-primary animate-spin" />
                             </div>
+                        ) : stage === 'feedback_spoken' ? (
+                             <div className="flex flex-col items-center py-4">
+                                <div className="text-3xl font-bold text-primary mb-2">Band {finalEvaluation?.evaluation?.overall_band}</div>
+                                <p className="text-slate-500">Listen to the examiner's summary...</p>
+                             </div>
                         ) : (
                             <>
                                 {/* Visualizer placeholder */}
