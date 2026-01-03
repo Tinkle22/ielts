@@ -24,6 +24,7 @@ function SpeakingPart3Content() {
   // State
   const [stage, setStage] = useState<Stage>('idle');
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const currentQuestionIndexRef = useRef(0);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +86,7 @@ function SpeakingPart3Content() {
     
     setStage('asking');
     setCurrentQuestionIndex(index);
+    currentQuestionIndexRef.current = index;
     setAudioBlob(null);
     
     // Add a small delay for natural flow
@@ -109,9 +111,10 @@ function SpeakingPart3Content() {
       setStage('processing');
       
       const formData = new FormData();
+      const idx = currentQuestionIndexRef.current; // Use Ref for fresh index
       formData.append('audio', blob, 'part3.webm');
       formData.append('targetBand', profile?.target_band || '7.0');
-      formData.append('topic', questions[currentQuestionIndex]); 
+      formData.append('topic', questions[idx]); 
       formData.append('part', '3');
 
       try {
@@ -124,7 +127,7 @@ function SpeakingPart3Content() {
           if (!response.ok) throw new Error(data.error);
           
           setSessionTranscripts(prev => [...prev, {
-              question: questions[currentQuestionIndex],
+              question: questions[idx],
               answer: data.transcript,
               submissionId: data.submissionId
           }]);
@@ -136,7 +139,7 @@ function SpeakingPart3Content() {
           // Smooth transition to next question
           // We can add a small acknowledgment here if we want, but for speed we go to next
           // Example: speak("Okay.", () => askQuestion(...))
-          askQuestion(currentQuestionIndex + 1);
+          askQuestion(idx + 1);
           
       } catch (err: any) {
           console.error(err);
