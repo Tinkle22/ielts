@@ -6,10 +6,12 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function getSiteUrl() {
-  let url = process.env.NEXT_PUBLIC_SITE_URL ?? 
-    (typeof window !== 'undefined' ? window.location.origin : 'ieltsprep.digital');
-    
-  // Ensure no trailing slash
+  let url =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : (process.env.NEXT_PUBLIC_SITE_URL ?? process.env.SITE_URL ?? 'https://ieltsprep.digital');
+
   url = url.replace(/\/$/, '');
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
   return url;
 }

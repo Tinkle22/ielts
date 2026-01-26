@@ -21,23 +21,22 @@ export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const supabase = createClient();
-
-  const fetchNotifications = async () => {
-    try {
-      const res = await fetch('/api/notifications');
-      if (res.ok) {
-        const data = await res.json();
-        setNotifications(data);
-        setUnreadCount(data.filter((n: Notification) => !n.is_read).length);
-      }
-    } catch (error) {
-      console.error('Failed to fetch notifications', error);
-    }
-  };
+  const [supabase] = useState(() => createClient());
 
   useEffect(() => {
-    fetchNotifications();
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/notifications');
+        if (!res.ok) return;
+        const data = (await res.json()) as Notification[];
+        if (cancelled) return;
+        setNotifications(data);
+        setUnreadCount(data.filter((n) => !n.is_read).length);
+      } catch (error) {
+        console.error('Failed to fetch notifications', error);
+      }
+    })();
 
     // Subscribe to realtime notifications
     const channel = supabase
@@ -57,9 +56,10 @@ export function NotificationBell() {
       .subscribe();
 
     return () => {
+      cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [supabase]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

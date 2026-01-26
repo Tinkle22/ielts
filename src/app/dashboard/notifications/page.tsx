@@ -95,7 +95,7 @@ export default function NotificationsPage() {
             <div className="text-center py-12 bg-white rounded-2xl border border-slate-200 border-dashed">
               <Bell className="w-12 h-12 text-slate-300 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-slate-900">No notifications</h3>
-              <p className="text-slate-500 mt-1">You're all caught up!</p>
+              <p className="text-slate-500 mt-1">{"You're all caught up!"}</p>
             </div>
           ) : (
             notifications.map((notification) => (

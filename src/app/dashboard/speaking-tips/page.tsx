@@ -49,8 +49,9 @@ export default function SpeakingTipsPage() {
 
   // Simple "Tip of the Day" logic based on date
   const tipOfTheDay = useMemo(() => {
-    // Use the date to select a pseudo-random tip
-    const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
+    const now = new Date();
+    const start = new Date(now.getFullYear(), 0, 0);
+    const dayOfYear = Math.floor((now.getTime() - start.getTime()) / 86400000);
     const index = dayOfYear % SPEAKING_TIPS.length;
     return SPEAKING_TIPS[index];
   }, []);
@@ -107,13 +108,13 @@ export default function SpeakingTipsPage() {
               </span>
               
               <p className="text-xl md:text-2xl font-medium leading-relaxed mb-6">
-                "{tipOfTheDay.tip}"
+                {`“${tipOfTheDay.tip}”`}
               </p>
               
               {tipOfTheDay.example && (
                 <div className="bg-white/10 rounded-xl p-4 mb-6 backdrop-blur-sm border border-white/5">
                   <p className="text-sm text-blue-100 uppercase tracking-wider font-bold mb-1">Example</p>
-                  <p className="text-base text-white italic">"{tipOfTheDay.example}"</p>
+                  <p className="text-base text-white italic">{`“${tipOfTheDay.example}”`}</p>
                 </div>
               )}
 
@@ -192,7 +193,7 @@ export default function SpeakingTipsPage() {
                             <ChevronRight className="w-3 h-3 transition-transform group-open/details:rotate-90" />
                           </summary>
                           <p className="mt-2 text-sm text-slate-600 italic bg-slate-50 p-3 rounded-lg border border-slate-100">
-                            "{tip.example}"
+                            {`“${tip.example}”`}
                           </p>
                        </details>
                     </div>
