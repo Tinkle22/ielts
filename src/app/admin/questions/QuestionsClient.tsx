@@ -222,51 +222,64 @@ function SpeakingEditor({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <div className="text-xs text-slate-500">
           {item.part.toUpperCase()} • {new Date(item.created_at).toLocaleString()}
         </div>
+        <div className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold">Speaking</div>
       </div>
 
       {item.part === 'part-2' ? (
-        <div className="space-y-3">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Topic</label>
-            <input
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Bullets (one per line)</label>
-            <textarea
-              value={bullets}
-              onChange={(e) => setBullets(e.target.value)}
-              rows={6}
-              className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-            />
+        <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-4">
+          <div className="text-sm font-semibold text-slate-800">Part 2 cue card</div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-slate-700">Topic prompt</label>
+              <input
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              />
+              <div className="text-xs text-slate-500">Short topic line shown to candidates.</div>
+            </div>
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-slate-700">Cue card bullets</label>
+              <textarea
+                value={bullets}
+                onChange={(e) => setBullets(e.target.value)}
+                rows={6}
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              />
+              <div className="text-xs text-slate-500">One bullet per line.</div>
+            </div>
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Topic Title</label>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-            />
+        <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-4">
+          <div className="text-sm font-semibold text-slate-800">
+            {item.part === 'part-1' ? 'Part 1 interview set' : 'Part 3 discussion set'}
           </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Questions (one per line)</label>
-            <textarea
-              value={questions}
-              onChange={(e) => setQuestions(e.target.value)}
-              rows={6}
-              className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-            />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-slate-700">Topic title</label>
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              />
+              <div className="text-xs text-slate-500">Short theme for the question set.</div>
+            </div>
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-slate-700">Questions list</label>
+              <textarea
+                value={questions}
+                onChange={(e) => setQuestions(e.target.value)}
+                rows={6}
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              />
+              <div className="text-xs text-slate-500">One question per line.</div>
+            </div>
           </div>
         </div>
       )}
@@ -361,6 +374,13 @@ function CreateSpeakingCard() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<Status>(null);
 
+  const partDescription =
+    part === 'part-2'
+      ? 'Create a cue card with a topic line and bullet prompts.'
+      : part === 'part-1'
+        ? 'Create an interview set with a theme and short questions.'
+        : 'Create a discussion set with abstract follow-up questions.';
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaving(true);
@@ -400,6 +420,7 @@ function CreateSpeakingCard() {
         <h2 className="text-lg font-semibold text-slate-900">Create Speaking</h2>
         <div className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold">IELTS</div>
       </div>
+      <div className="text-sm text-slate-500 mb-4">{partDescription}</div>
       <form onSubmit={submit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Part</label>
@@ -415,51 +436,63 @@ function CreateSpeakingCard() {
         </div>
 
         {part === 'part-2' ? (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Topic</label>
-              <input
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                placeholder="Describe a person you admire"
-                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Bullets (one per line)</label>
-              <textarea
-                value={bullets}
-                onChange={(e) => setBullets(e.target.value)}
-                rows={6}
-                placeholder="Who the person is\nHow you know them\nWhy you admire them\nExplain how they influenced you"
-                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                required
-              />
+          <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-4">
+            <div className="text-sm font-semibold text-slate-800">Part 2 cue card</div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-700">Topic prompt</label>
+                <input
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  placeholder="Describe a person you admire"
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  required
+                />
+                <div className="text-xs text-slate-500">Short topic line shown to candidates.</div>
+              </div>
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-700">Cue card bullets</label>
+                <textarea
+                  value={bullets}
+                  onChange={(e) => setBullets(e.target.value)}
+                  rows={6}
+                  placeholder="Who the person is\nHow you know them\nWhy you admire them\nExplain how they influenced you"
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  required
+                />
+                <div className="text-xs text-slate-500">One bullet per line.</div>
+              </div>
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Topic Title</label>
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Travel and Holidays"
-                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                required
-              />
+          <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-4">
+            <div className="text-sm font-semibold text-slate-800">
+              {part === 'part-1' ? 'Part 1 interview set' : 'Part 3 discussion set'}
             </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Questions (one per line)</label>
-              <textarea
-                value={questions}
-                onChange={(e) => setQuestions(e.target.value)}
-                rows={6}
-                placeholder="Do you like to travel?\nWhere did you go last time?\nWhat do you enjoy about traveling?"
-                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                required
-              />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-700">Topic title</label>
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Travel and Holidays"
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  required
+                />
+                <div className="text-xs text-slate-500">Short theme for the question set.</div>
+              </div>
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-700">Questions list</label>
+                <textarea
+                  value={questions}
+                  onChange={(e) => setQuestions(e.target.value)}
+                  rows={6}
+                  placeholder="Do you like to travel?\nWhere did you go last time?\nWhat do you enjoy about traveling?"
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  required
+                />
+                <div className="text-xs text-slate-500">One question per line.</div>
+              </div>
             </div>
           </div>
         )}

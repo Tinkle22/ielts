@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useMemo, useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, AlertCircle, Bold, Italic, Underline, Undo, Redo } from 'lucide-react';
@@ -11,7 +11,6 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import UnderlineExtension from '@tiptap/extension-underline';
-import { SAMPLE_QUESTIONS } from '@/lib/constants';
 
 const MIN_WORD_COUNT = 250;
 
@@ -19,28 +18,82 @@ function WritingContent() {
   const { user, profile } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [selectedQuestion, setSelectedQuestion] = useState(SAMPLE_QUESTIONS[0]);
+  const [questions, setQuestions] = useState<{ id: string; prompt: string; created_at: string }[]>([]);
+  const [questionsLoading, setQuestionsLoading] = useState(true);
+  const [questionsError, setQuestionsError] = useState<string | null>(null);
+
+  const [selectedQuestionId, setSelectedQuestionId] = useState<string>('');
   const [customQuestion, setCustomQuestion] = useState('');
   const [essay, setEssay] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    const loadQuestions = async () => {
+      setQuestionsLoading(true);
+      setQuestionsError(null);
+      try {
+        const res = await fetch('/api/questions?type=writing');
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) {
+          setQuestions([]);
+          setQuestionsError(data.error || 'Failed to load questions');
+        } else {
+          setQuestions((data.items ?? []) as { id: string; prompt: string; created_at: string }[]);
+        }
+      } catch {
+        if (cancelled) return;
+        setQuestions([]);
+        setQuestionsError('Failed to load questions');
+      } finally {
+        if (!cancelled) setQuestionsLoading(false);
+      }
+    };
+
+    loadQuestions();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const options = useMemo(() => {
+    const items = questions.map((q) => ({ id: q.id, prompt: q.prompt }));
+    items.push({ id: 'custom', prompt: 'Custom Question' });
+    return items;
+  }, [questions]);
+
+  useEffect(() => {
     const qIndex = searchParams.get('q');
     const customPrompt = searchParams.get('prompt');
 
+    if (customPrompt) {
+      setSelectedQuestionId('custom');
+      setCustomQuestion(decodeURIComponent(customPrompt));
+      return;
+    }
+
     if (qIndex !== null) {
       const index = parseInt(qIndex);
-      if (!isNaN(index) && index >= 0 && index < SAMPLE_QUESTIONS.length) {
-        setSelectedQuestion(SAMPLE_QUESTIONS[index]);
+      const list = options;
+      if (!isNaN(index) && index >= 0 && index < list.length) {
+        setSelectedQuestionId(list[index].id);
+        if (list[index].id !== 'custom') {
+          setCustomQuestion('');
+        }
       }
-    } else if (customPrompt) {
-      setSelectedQuestion('Custom Question');
-      setCustomQuestion(decodeURIComponent(customPrompt));
+      return;
     }
-  }, [searchParams]);
 
-  const activeQuestion = selectedQuestion === 'Custom Question' ? customQuestion : selectedQuestion;
+    if (!selectedQuestionId && options.length > 0) {
+      setSelectedQuestionId(options[0].id);
+    }
+  }, [options, searchParams, selectedQuestionId]);
+
+  const selected = useMemo(() => options.find((o) => o.id === selectedQuestionId) ?? null, [options, selectedQuestionId]);
+  const isCustom = selectedQuestionId === 'custom';
+  const activeQuestion = isCustom ? customQuestion : (selected?.prompt ?? '');
 
   const editor = useEditor({
     extensions: [
@@ -89,6 +142,7 @@ function WritingContent() {
           essayText: essay, // Sending plain text for AI evaluation
           targetBand: profile?.target_band || '7.0',
           prompt: activeQuestion,
+          questionId: isCustom ? null : selectedQuestionId,
         }),
       });
 
@@ -128,13 +182,13 @@ function WritingContent() {
             <h2 className="font-bold text-slate-900">Essay Prompt</h2>
             <div className="relative">
               <select
-                value={selectedQuestion}
-                onChange={(e) => setSelectedQuestion(e.target.value)}
+                value={selectedQuestionId}
+                onChange={(e) => setSelectedQuestionId(e.target.value)}
                 className="w-full sm:w-auto min-w-[200px] max-w-full appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-lg py-2.5 pl-4 pr-10 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all cursor-pointer"
               >
-                {SAMPLE_QUESTIONS.map((q, i) => (
-                  <option key={i} value={q}>
-                    {q === 'Custom Question' ? 'Paste Custom Question...' : `Question ${i + 1}`}
+                {options.map((q, i) => (
+                  <option key={q.id} value={q.id}>
+                    {q.id === 'custom' ? 'Paste Custom Question...' : `Question ${i + 1}`}
                   </option>
                 ))}
               </select>
@@ -144,7 +198,17 @@ function WritingContent() {
             </div>
           </div>
 
-          {selectedQuestion === 'Custom Question' ? (
+          {questionsLoading && (
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Loading prompts...</span>
+            </div>
+          )}
+          {questionsError && (
+            <div className="text-xs text-red-500">{questionsError}</div>
+          )}
+
+          {isCustom ? (
             <textarea
               value={customQuestion}
               onChange={(e) => setCustomQuestion(e.target.value)}
@@ -153,7 +217,7 @@ function WritingContent() {
             />
           ) : (
             <p className="text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl border border-slate-100">
-              {selectedQuestion}
+              {selected?.prompt}
             </p>
           )}
 

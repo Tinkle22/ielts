@@ -3,12 +3,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState, useRef, useEffect, Suspense } from 'react';
+import React, { useMemo, useState, useRef, useEffect, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Mic, Square, AlertCircle, Play, Timer, Send, Volume2, SkipForward } from 'lucide-react';
 import { CtaButton } from '@/components/ui/CtaButton';
-import { SPEAKING_QUESTIONS } from '@/lib/constants';
 import { useTTS } from '@/hooks/useTTS';
 
 const MAX_RECORDING_TIME = 180; // 3 minutes in seconds
@@ -16,14 +15,33 @@ const MIN_RECORDING_TIME = 5;
 const PREP_TIME = 60; // 1 minute
 
 type Stage = 'idle' | 'intro' | 'prep' | 'recording' | 'processing' | 'feedback_spoken' | 'completed';
+type Part2Question = { id: string; topic: string; bullets: string[] };
 
 function SpeakingContent() {
   const { user, profile } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const questionIndex = parseInt(searchParams.get('q') || '0');
-  const question = SPEAKING_QUESTIONS[questionIndex] || SPEAKING_QUESTIONS[0];
-  const isCustom = questionIndex === SPEAKING_QUESTIONS.length - 1;
+  const [questions, setQuestions] = useState<Part2Question[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [questionsLoading, setQuestionsLoading] = useState(true);
+  const list = useMemo(() => {
+    const items = [...questions];
+    items.push({
+      id: 'custom',
+      topic: 'Custom Topic',
+      bullets: [
+        'Describe your own topic',
+        'Include key details',
+        'Explain your reasoning',
+        'Provide examples',
+      ],
+    });
+    return items;
+  }, [questions]);
+  const safeIndex = Number.isNaN(questionIndex) ? 0 : questionIndex;
+  const question = list[safeIndex] || list[0];
+  const isCustom = safeIndex === list.length - 1;
 
   // State
   const [stage, setStage] = useState<Stage>('idle');
@@ -44,6 +62,41 @@ function SpeakingContent() {
   
   // Hooks
   const { speak, cancel, isSpeaking, isSupported } = useTTS();
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadTopics = async () => {
+      setQuestionsLoading(true);
+      setLoadError(null);
+      try {
+        const res = await fetch('/api/questions?type=speaking&part=part-2');
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) {
+          setQuestions([]);
+          setLoadError(data.error || 'Failed to load topics');
+        } else {
+          const items = (data.items ?? []).map((item: { id: string; topic?: string | null; bullets?: string[] | null }) => ({
+            id: item.id,
+            topic: item.topic ?? 'Untitled',
+            bullets: item.bullets ?? [],
+          }));
+          setQuestions(items);
+        }
+      } catch {
+        if (cancelled) return;
+        setQuestions([]);
+        setLoadError('Failed to load topics');
+      } finally {
+        if (!cancelled) setQuestionsLoading(false);
+      }
+    };
+
+    loadTopics();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const audioEl = audioRef.current;
@@ -272,45 +325,52 @@ function SpeakingContent() {
           <p className="text-gray-600">Part 2: Long Turn</p>
         </header>
 
-        {/* --- STAGE: IDLE (Start Screen) --- */}
-        {stage === 'idle' && (
-          <div className="space-y-6">
-             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm text-center">
-                <ExaminerAvatar speaking={false} />
-                <h2 className="text-lg font-bold text-slate-900 mb-2">Interactive Mode</h2>
-                <p className="text-slate-600 text-sm mb-6">
-                  The AI examiner will guide you through the test, time your preparation, and provide spoken feedback.
-                </p>
-
-                {isCustom && (
-                  <div className="mb-6 text-left">
-                    <label className="text-sm font-bold text-slate-700 block mb-2">Enter Your Topic:</label>
-                    <textarea
-                      value={customTopic}
-                      onChange={(e) => setCustomTopic(e.target.value)}
-                      placeholder="Describe a..."
-                      className="w-full h-32 p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm"
-                    />
-                  </div>
-                )}
-                
-                <CtaButton onClick={startInteractiveSession} className="w-full">
-                   <Play className="w-5 h-5 mr-2" />
-                   Start Interview
-                </CtaButton>
-             </div>
-             
-             {!isCustom && (
-               <div className="text-center">
-                 <p className="text-xs text-slate-400">Topic Preview: {question.topic}</p>
-               </div>
-             )}
+        {questionsLoading ? (
+          <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center gap-3 text-slate-500">
+            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+            <span className="text-sm font-medium">Loading topics...</span>
           </div>
-        )}
+        ) : (
+          <>
+            {/* --- STAGE: IDLE (Start Screen) --- */}
+            {stage === 'idle' && (
+              <div className="space-y-6">
+                 <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm text-center">
+                    <ExaminerAvatar speaking={false} />
+                    <h2 className="text-lg font-bold text-slate-900 mb-2">Interactive Mode</h2>
+                    <p className="text-slate-600 text-sm mb-6">
+                      The AI examiner will guide you through the test, time your preparation, and provide spoken feedback.
+                    </p>
 
-        {/* --- STAGE: INTRO / PREP / RECORDING / PROCESSING --- */}
-        {stage !== 'idle' && stage !== 'completed' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all">
+                    {isCustom && (
+                      <div className="mb-6 text-left">
+                        <label className="text-sm font-bold text-slate-700 block mb-2">Enter Your Topic:</label>
+                        <textarea
+                          value={customTopic}
+                          onChange={(e) => setCustomTopic(e.target.value)}
+                          placeholder="Describe a..."
+                          className="w-full h-32 p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm"
+                        />
+                      </div>
+                    )}
+                    
+                    <CtaButton onClick={startInteractiveSession} className="w-full">
+                       <Play className="w-5 h-5 mr-2" />
+                       Start Interview
+                    </CtaButton>
+                 </div>
+                 
+                 {!isCustom && (
+                   <div className="text-center">
+                     <p className="text-xs text-slate-400">Topic Preview: {question.topic}</p>
+                   </div>
+                 )}
+              </div>
+            )}
+
+            {/* --- STAGE: INTRO / PREP / RECORDING / PROCESSING --- */}
+            {stage !== 'idle' && stage !== 'completed' && (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all">
             
             {/* Header Status */}
             <div className="flex justify-between items-center mb-6">
@@ -446,8 +506,8 @@ function SpeakingContent() {
         )}
 
         {/* --- STAGE: COMPLETED --- */}
-        {stage === 'completed' && feedbackData && (
-           <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm text-center space-y-6">
+            {stage === 'completed' && feedbackData && (
+               <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm text-center space-y-6">
               <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-2">
                  <span className="text-2xl font-bold">{feedbackData.evaluation.overall_band}</span>
               </div>
@@ -459,8 +519,9 @@ function SpeakingContent() {
                 View Full Report
               </CtaButton>
            </div>
+            )}
+          </>
         )}
-
       </div>
     </div>
   );

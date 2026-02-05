@@ -3,23 +3,39 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState, useRef, useEffect, Suspense } from 'react';
+import React, { useMemo, useState, useRef, useEffect, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Mic, Square, AlertCircle, Play, Send, Volume2, ArrowRight, MessageCircle } from 'lucide-react';
 import { CtaButton } from '@/components/ui/CtaButton';
-import { SPEAKING_PART_3_TOPICS } from '@/lib/constants';
 import { useTTS } from '@/hooks/useTTS';
 
 type Stage = 'idle' | 'intro' | 'asking' | 'recording' | 'processing' | 'feedback_spoken' | 'completed';
+type Part3Topic = { id: string; title: string; questions: string[] };
 
 function SpeakingPart3Content() {
   const { user, profile } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const topicIndex = parseInt(searchParams.get('q') || '0');
-  const topic = SPEAKING_PART_3_TOPICS[topicIndex] || SPEAKING_PART_3_TOPICS[0];
-  const isCustom = topicIndex === SPEAKING_PART_3_TOPICS.length - 1;
+  const [topics, setTopics] = useState<Part3Topic[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [topicsLoading, setTopicsLoading] = useState(true);
+  const list = useMemo(() => {
+    const items = [...topics];
+    items.push({
+      id: 'custom',
+      title: 'Custom Discussion',
+      questions: [
+        'Practice discussing your own topic',
+        'Explain your ideas clearly',
+      ],
+    });
+    return items;
+  }, [topics]);
+  const safeIndex = Number.isNaN(topicIndex) ? 0 : topicIndex;
+  const topic = list[safeIndex] || list[0];
+  const isCustom = safeIndex === list.length - 1;
 
   // State
   const [stage, setStage] = useState<Stage>('idle');
@@ -39,6 +55,41 @@ function SpeakingPart3Content() {
   
   // Hooks
   const { speak, cancel, isSpeaking } = useTTS();
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadTopics = async () => {
+      setTopicsLoading(true);
+      setLoadError(null);
+      try {
+        const res = await fetch('/api/questions?type=speaking&part=part-3');
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) {
+          setTopics([]);
+          setLoadError(data.error || 'Failed to load topics');
+        } else {
+          const items = (data.items ?? []).map((item: { id: string; title?: string | null; questions?: string[] | null }) => ({
+            id: item.id,
+            title: item.title ?? 'Untitled',
+            questions: item.questions ?? [],
+          }));
+          setTopics(items);
+        }
+      } catch {
+        if (cancelled) return;
+        setTopics([]);
+        setLoadError('Failed to load topics');
+      } finally {
+        if (!cancelled) setTopicsLoading(false);
+      }
+    };
+
+    loadTopics();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -535,7 +586,14 @@ function SpeakingPart3Content() {
             </div>
         )}
 
-        {renderContent()}
+        {topicsLoading ? (
+          <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+            <span className="mt-3 text-sm font-medium">Loading questions...</span>
+          </div>
+        ) : (
+          renderContent()
+        )}
       </main>
     </div>
   );

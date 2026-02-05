@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    let payload: { essayText?: string; targetBand?: string; prompt?: string } | null = null;
+    let payload: { essayText?: string; targetBand?: string; prompt?: string; questionId?: string } | null = null;
     try {
       payload = await request.json();
     } catch {
@@ -48,6 +48,7 @@ export async function POST(request: Request) {
     const essayText = payload?.essayText ?? '';
     const targetBand = payload?.targetBand ?? '7.0';
     const prompt = payload?.prompt ?? '';
+    const questionId = typeof payload?.questionId === 'string' ? payload.questionId : null;
 
     // 2. Validation
     if (!essayText || essayText.split(/\s+/).length < 250) {
@@ -95,7 +96,7 @@ export async function POST(request: Request) {
         coherence_cohesion: evaluation.coherence_cohesion,
         lexical_resource: evaluation.lexical_resource,
         grammar_accuracy: evaluation.grammar_accuracy,
-        feedback: { ...evaluation, prompt }, // Store prompt in feedback for retrieval
+        feedback: { ...evaluation, prompt, question_id: questionId },
       })
       .select()
       .single();
