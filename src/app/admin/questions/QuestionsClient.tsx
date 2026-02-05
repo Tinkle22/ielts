@@ -142,18 +142,32 @@ function WritingEditor({
   };
 
   return (
-    <div className="space-y-3">
-      <div className="text-xs text-slate-500">
-        {new Date(item.created_at).toLocaleString()}
+    <div className="space-y-4">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-bold text-purple-700">WRITING</div>
+            <div className="text-lg font-bold text-slate-900">Edit writing prompt</div>
+          </div>
+          <div className="flex items-center gap-2">
+            {dirty && <span className="text-xs font-semibold text-amber-600 bg-amber-50 border border-amber-100 px-2 py-1 rounded-lg">Unsaved changes</span>}
+            <span className="text-xs text-slate-500">{new Date(item.created_at).toLocaleString()}</span>
+          </div>
+        </div>
+        <div className="text-sm text-slate-500">Keep prompts concise and focused on a single Task 2 topic.</div>
       </div>
-      <textarea
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        rows={6}
-        className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-      />
+      <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+        <label className="block text-sm font-medium text-slate-700 mb-2">Prompt</label>
+        <textarea
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          rows={8}
+          placeholder="Enter a writing task prompt"
+          className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
+        />
+      </div>
       <StatusBanner status={status} />
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
         <button
           type="button"
           disabled={saving || !dirty}
@@ -161,7 +175,7 @@ function WritingEditor({
           className="flex items-center gap-2 px-4 h-10 rounded-xl bg-primary text-white font-semibold hover:bg-primary/90 disabled:opacity-50"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Save
+          Save changes
         </button>
       </div>
     </div>
@@ -223,23 +237,31 @@ function SpeakingEditor({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="text-xs text-slate-500">
-          {item.part.toUpperCase()} • {new Date(item.created_at).toLocaleString()}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-xs font-bold text-blue-700">SPEAKING • {item.part.toUpperCase()}</div>
+          <div className="text-lg font-bold text-slate-900">Edit speaking set</div>
+          <div className="text-sm text-slate-500 mt-1">
+            {item.part === 'part-2' ? 'Cue card topic with bullet prompts.' : 'Theme title with a list of questions.'}
+          </div>
         </div>
-        <div className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold">Speaking</div>
+        <div className="flex items-center gap-2">
+          {dirty && <span className="text-xs font-semibold text-amber-600 bg-amber-50 border border-amber-100 px-2 py-1 rounded-lg">Unsaved changes</span>}
+          <span className="text-xs text-slate-500">{new Date(item.created_at).toLocaleString()}</span>
+        </div>
       </div>
 
       {item.part === 'part-2' ? (
         <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-4">
-          <div className="text-sm font-semibold text-slate-800">Part 2 cue card</div>
+          <div className="text-sm font-semibold text-slate-800">Cue card</div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="block text-sm font-medium text-slate-700">Topic prompt</label>
               <input
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                placeholder="Describe a time you solved a problem"
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
               />
               <div className="text-xs text-slate-500">Short topic line shown to candidates.</div>
             </div>
@@ -249,7 +271,8 @@ function SpeakingEditor({
                 value={bullets}
                 onChange={(e) => setBullets(e.target.value)}
                 rows={6}
-                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                placeholder="What the problem was\nWhy it was challenging\nHow you solved it\nHow you felt afterwards"
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
               />
               <div className="text-xs text-slate-500">One bullet per line.</div>
             </div>
@@ -258,7 +281,7 @@ function SpeakingEditor({
       ) : (
         <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-4">
           <div className="text-sm font-semibold text-slate-800">
-            {item.part === 'part-1' ? 'Part 1 interview set' : 'Part 3 discussion set'}
+            {item.part === 'part-1' ? 'Interview set' : 'Discussion set'}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -266,7 +289,8 @@ function SpeakingEditor({
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                placeholder="Work and Studies"
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
               />
               <div className="text-xs text-slate-500">Short theme for the question set.</div>
             </div>
@@ -276,7 +300,8 @@ function SpeakingEditor({
                 value={questions}
                 onChange={(e) => setQuestions(e.target.value)}
                 rows={6}
-                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                placeholder="Do you work or are you a student?\nWhat do you like about it?\nWould you change anything?"
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
               />
               <div className="text-xs text-slate-500">One question per line.</div>
             </div>
@@ -285,7 +310,7 @@ function SpeakingEditor({
       )}
 
       <StatusBanner status={status} />
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
         <button
           type="button"
           disabled={saving || !dirty}
@@ -293,7 +318,7 @@ function SpeakingEditor({
           className="flex items-center gap-2 px-4 h-10 rounded-xl bg-primary text-white font-semibold hover:bg-primary/90 disabled:opacity-50"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Save
+          Save changes
         </button>
       </div>
     </div>
@@ -332,32 +357,36 @@ function CreateWritingCard() {
 
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-slate-900">Create Writing</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Create writing prompt</h2>
+          <div className="text-sm text-slate-500">Add a new IELTS Task 2 question.</div>
+        </div>
         <div className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold">Task 2</div>
       </div>
       <form onSubmit={submit} className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Prompt</label>
+        <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+          <label className="block text-sm font-medium text-slate-700 mb-2">Prompt</label>
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            rows={6}
-            placeholder="Enter a writing task 2 prompt"
-            className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+            rows={8}
+            placeholder="Some people believe that... To what extent do you agree or disagree?"
+            className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
             required
           />
+          <div className="text-xs text-slate-500 mt-2">Keep one task per prompt and avoid multi-part questions.</div>
         </div>
 
         <StatusBanner status={status} />
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-2">
           <button
             type="submit"
             disabled={saving}
             className="flex items-center gap-2 px-5 h-10 bg-primary text-white rounded-xl hover:bg-primary/90 disabled:opacity-50 transition-colors font-semibold"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlusCircle className="w-4 h-4" />}
-            Add
+            Add question
           </button>
         </div>
       </form>
@@ -416,28 +445,35 @@ function CreateSpeakingCard() {
 
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-slate-900">Create Speaking</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Create speaking set</h2>
+          <div className="text-sm text-slate-500">{partDescription}</div>
+        </div>
         <div className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold">IELTS</div>
       </div>
-      <div className="text-sm text-slate-500 mb-4">{partDescription}</div>
       <form onSubmit={submit} className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Part</label>
-          <select
-            value={part}
-            onChange={(e) => setPart(e.target.value as SpeakingPart)}
-            className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
-          >
-            <option value="part-1">Part 1</option>
-            <option value="part-2">Part 2</option>
-            <option value="part-3">Part 3</option>
-          </select>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-slate-700">Part</label>
+          <div className="inline-flex p-1 bg-slate-100 rounded-2xl border border-slate-200">
+            {(['part-1', 'part-2', 'part-3'] as SpeakingPart[]).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setPart(value)}
+                className={`px-4 h-10 rounded-xl text-sm font-semibold transition ${
+                  part === value ? 'bg-white shadow-sm text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {value === 'part-1' ? 'Part 1' : value === 'part-2' ? 'Part 2' : 'Part 3'}
+              </button>
+            ))}
+          </div>
         </div>
 
         {part === 'part-2' ? (
           <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-4">
-            <div className="text-sm font-semibold text-slate-800">Part 2 cue card</div>
+            <div className="text-sm font-semibold text-slate-800">Cue card</div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="block text-sm font-medium text-slate-700">Topic prompt</label>
@@ -445,7 +481,7 @@ function CreateSpeakingCard() {
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   placeholder="Describe a person you admire"
-                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
                   required
                 />
                 <div className="text-xs text-slate-500">Short topic line shown to candidates.</div>
@@ -457,7 +493,7 @@ function CreateSpeakingCard() {
                   onChange={(e) => setBullets(e.target.value)}
                   rows={6}
                   placeholder="Who the person is\nHow you know them\nWhy you admire them\nExplain how they influenced you"
-                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
                   required
                 />
                 <div className="text-xs text-slate-500">One bullet per line.</div>
@@ -467,7 +503,7 @@ function CreateSpeakingCard() {
         ) : (
           <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-4">
             <div className="text-sm font-semibold text-slate-800">
-              {part === 'part-1' ? 'Part 1 interview set' : 'Part 3 discussion set'}
+              {part === 'part-1' ? 'Interview set' : 'Discussion set'}
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -476,7 +512,7 @@ function CreateSpeakingCard() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Travel and Holidays"
-                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
                   required
                 />
                 <div className="text-xs text-slate-500">Short theme for the question set.</div>
@@ -488,7 +524,7 @@ function CreateSpeakingCard() {
                   onChange={(e) => setQuestions(e.target.value)}
                   rows={6}
                   placeholder="Do you like to travel?\nWhere did you go last time?\nWhat do you enjoy about traveling?"
-                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
                   required
                 />
                 <div className="text-xs text-slate-500">One question per line.</div>
@@ -498,14 +534,14 @@ function CreateSpeakingCard() {
         )}
 
         <StatusBanner status={status} />
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-2">
           <button
             type="submit"
             disabled={saving}
             className="flex items-center gap-2 px-5 h-10 bg-primary text-white rounded-xl hover:bg-primary/90 disabled:opacity-50 transition-colors font-semibold"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlusCircle className="w-4 h-4" />}
-            Add
+            Add set
           </button>
         </div>
       </form>
@@ -582,7 +618,13 @@ export default function QuestionsClient() {
   const selected = useMemo(() => items.find((i) => i.key === selectedKey) ?? null, [items, selectedKey]);
 
   useEffect(() => {
-    if (!selectedKey && items.length > 0) setSelectedKey(items[0].key);
+    if (items.length === 0) {
+      if (selectedKey) setSelectedKey(null);
+      return;
+    }
+    if (!selectedKey || !items.some((item) => item.key === selectedKey)) {
+      setSelectedKey(items[0].key);
+    }
   }, [items, selectedKey]);
 
   return (
@@ -696,7 +738,7 @@ export default function QuestionsClient() {
                       <div className="text-lg font-bold text-slate-900">Edit prompt</div>
                     </div>
                   </div>
-                  <WritingEditor item={selected.item as WritingQuestion} onSaved={load} />
+                  <WritingEditor key={selected.key} item={selected.item as WritingQuestion} onSaved={load} />
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -706,7 +748,7 @@ export default function QuestionsClient() {
                       <div className="text-lg font-bold text-slate-900">Edit speaking item</div>
                     </div>
                   </div>
-                  <SpeakingEditor item={selected.item as SpeakingQuestion} onSaved={load} />
+                  <SpeakingEditor key={selected.key} item={selected.item as SpeakingQuestion} onSaved={load} />
                 </div>
               )}
             </div>
