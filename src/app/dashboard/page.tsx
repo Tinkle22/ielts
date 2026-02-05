@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { NotificationBell } from '@/components/NotificationBell';
 import { SPEAKING_TIPS } from '@/lib/speakingTipsData';
 
@@ -220,6 +220,7 @@ const DailyTipCard = () => {
 export default function DashboardPage() {
   const { user, profile, signOut, supabase } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const displayName = (profile as any)?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Scholar';
   
   const handleLogout = async () => {
@@ -343,7 +344,7 @@ export default function DashboardPage() {
     };
 
     fetchData();
-  }, [user, supabase]);
+  }, [user, supabase, pathname]);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">

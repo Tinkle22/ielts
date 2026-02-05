@@ -33,6 +33,7 @@ function SpeakingPart1Content() {
   const [recordedAnswers, setRecordedAnswers] = useState<{question: string, blob: Blob}[]>([]);
   const recordedAnswersRef = useRef<{question: string, blob: Blob, transcriptPromise?: Promise<string>}[]>([]);
   const [finalEvaluation, setFinalEvaluation] = useState<any>(null);
+  const [visualizerHeights, setVisualizerHeights] = useState<number[]>(() => Array(8).fill(8));
 
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -50,14 +51,28 @@ function SpeakingPart1Content() {
   useEffect(() => {
     return () => {
       cancel();
-      if (audioContextRef.current) {
-        audioContextRef.current.close();
+      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+        audioContextRef.current.close().catch(() => null);
       }
+      audioContextRef.current = null;
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
   }, [cancel]);
+
+  useEffect(() => {
+    if (!isRecording) {
+      setVisualizerHeights(Array(8).fill(8));
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setVisualizerHeights(Array(8).fill(0).map(() => Math.random() * 40 + 10));
+    }, 120);
+
+    return () => clearInterval(interval);
+  }, [isRecording]);
 
   const questions = topic.questions;
 
@@ -112,7 +127,8 @@ function SpeakingPart1Content() {
       if (blob && blob.size > 0) {
           // Start transcription immediately
           const formData = new FormData();
-          formData.append('audio', blob);
+          const fileToSend = new File([blob], 'recording.webm', { type: blob.type || 'audio/webm' });
+          formData.append('audio', fileToSend);
           formData.append('mode', 'transcribe');
           
           // We don't await here to keep the UI fluid
@@ -282,7 +298,10 @@ function SpeakingPart1Content() {
         stream.getTracks().forEach(track => track.stop());
         
         if (audioContext.state !== 'closed') {
-            audioContext.close();
+            audioContext.close().catch(() => null);
+        }
+        if (audioContextRef.current === audioContext) {
+            audioContextRef.current = null;
         }
         if (animationFrameRef.current) {
             cancelAnimationFrame(animationFrameRef.current);
@@ -446,10 +465,14 @@ function SpeakingPart1Content() {
                             <>
                                 {/* Visualizer placeholder */}
                                 <div className="h-16 flex items-center justify-center gap-1">
-                                    {[1,2,3,4,5,6,7,8].map(i => (
-                                        <div key={i} className={`w-2 bg-primary rounded-full transition-all duration-100 ${
-                                            isRecording ? 'animate-pulse' : 'h-2'
-                                        }`} style={{ height: isRecording ? `${Math.random() * 40 + 10}px` : '8px' }}></div>
+                                    {visualizerHeights.map((height, i) => (
+                                        <div
+                                            key={i}
+                                            className={`w-2 bg-primary rounded-full transition-all duration-100 ${
+                                                isRecording ? 'animate-pulse' : 'h-2'
+                                            }`}
+                                            style={{ height: isRecording ? `${height}px` : '8px' }}
+                                        ></div>
                                     ))}
                                 </div>
 

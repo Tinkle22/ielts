@@ -8,6 +8,23 @@ export interface OpenRouterResponse {
   }[];
 }
 
+const parseAiJson = (content: string) => {
+  try {
+    return JSON.parse(content);
+  } catch {
+    const trimmed = content.trim();
+    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+    const candidate = fenced?.[1] ?? trimmed;
+    const firstBrace = candidate.indexOf('{');
+    const lastBrace = candidate.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      const slice = candidate.slice(firstBrace, lastBrace + 1);
+      return JSON.parse(slice);
+    }
+    throw new Error('Invalid JSON response from AI');
+  }
+};
+
 export const evaluateEssay = async (essayText: string, targetBand: string, prompt?: string): Promise<any> => {
   if (!process.env.OPENROUTER_API_KEY) {
     throw new Error('OPENROUTER_API_KEY is not defined');
@@ -82,7 +99,7 @@ ${essayText}
     }
 
     try {
-      return JSON.parse(content);
+      return parseAiJson(content);
     } catch (parseError) {
       console.error('Failed to parse AI response:', content);
       throw new Error('Invalid JSON response from AI');
@@ -169,7 +186,7 @@ ${transcript}
     }
 
     try {
-      return JSON.parse(content);
+      return parseAiJson(content);
     } catch (parseError) {
       console.error('Failed to parse AI response:', content);
       throw new Error('Invalid JSON response from AI');

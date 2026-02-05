@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 import { useState, useEffect, useCallback, useRef } from 'react';
 
 export interface TTSHook {
@@ -10,71 +9,100 @@ export interface TTSHook {
 }
 
 export function useTTS(): TTSHook {
-  const [isSupported, setIsSupported] = useState(false);
+  const [isSupported] = useState(() => typeof window !== 'undefined' && typeof Audio !== 'undefined');
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [hasVoices, setHasVoices] = useState(false);
-  const synth = useRef<SpeechSynthesis | null>(null);
-  const voice = useRef<SpeechSynthesisVoice | null>(null);
+  const hasVoices = true;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      synth.current = window.speechSynthesis;
-      setIsSupported(true);
-
-      const loadVoices = () => {
-        const voices = synth.current?.getVoices() || [];
-        if (voices.length > 0) {
-          setHasVoices(true);
-          // Prefer British English Female/Male, then any English
-          voice.current = 
-            voices.find(v => v.lang === 'en-GB' && v.name.includes('Female')) ||
-            voices.find(v => v.lang === 'en-GB') ||
-            voices.find(v => v.lang.startsWith('en')) ||
-            voices[0];
-        }
-      };
-
-      loadVoices();
-      if (window.speechSynthesis.onvoiceschanged !== undefined) {
-        window.speechSynthesis.onvoiceschanged = loadVoices;
+    return () => {
+      abortRef.current?.abort();
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
       }
-    }
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = null;
+      }
+    };
   }, []);
 
   const speak = useCallback((text: string, onEnd?: () => void) => {
-    if (!synth.current) return;
+    if (typeof window === 'undefined') return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
 
-    // Cancel any current speaking
-    synth.current.cancel();
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    if (voice.current) {
-      utterance.voice = voice.current;
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
     }
-    
-    // Adjust rate/pitch for a more natural "Examiner" tone
-    utterance.rate = 0.9; // Slightly slower/clearer
-    utterance.pitch = 1.0;
 
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => {
-      setIsSpeaking(false);
-      if (onEnd) onEnd();
-    };
-    utterance.onerror = () => {
-      setIsSpeaking(false);
-      // Even on error, we might want to proceed
-      if (onEnd) onEnd();
-    };
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
 
-    synth.current.speak(utterance);
+    audioRef.current.pause();
+    audioRef.current.currentTime = 0;
+    audioRef.current.onended = null;
+    audioRef.current.onerror = null;
+
+    setIsSpeaking(true);
+
+    const controller = abortRef.current;
+    fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: trimmed, voice: 'nova', format: 'mp3' }),
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const payload = await res.json().catch(() => null);
+          const message = (payload as { error?: string } | null)?.error ?? `TTS failed (${res.status})`;
+          throw new Error(message);
+        }
+        return res.blob();
+      })
+      .then((blob) => {
+        if (!audioRef.current) return;
+        const url = URL.createObjectURL(blob);
+        audioUrlRef.current = url;
+        audioRef.current.src = url;
+        audioRef.current.onended = () => {
+          setIsSpeaking(false);
+          if (onEnd) onEnd();
+        };
+        audioRef.current.onerror = () => {
+          setIsSpeaking(false);
+          if (onEnd) onEnd();
+        };
+        void audioRef.current.play();
+      })
+      .catch((err) => {
+        if ((err as { name?: string }).name === 'AbortError') return;
+        console.error(err);
+        setIsSpeaking(false);
+        if (onEnd) onEnd();
+      });
   }, []);
 
   const cancel = useCallback(() => {
-    if (synth.current) {
-      synth.current.cancel();
-      setIsSpeaking(false);
+    abortRef.current?.abort();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
     }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    setIsSpeaking(false);
   }, []);
 
   return { speak, cancel, isSpeaking, isSupported, hasVoices };

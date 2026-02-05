@@ -40,13 +40,20 @@ function SpeakingContent() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   
   // Hooks
   const { speak, cancel, isSpeaking, isSupported } = useTTS();
 
   useEffect(() => {
+    const audioEl = audioRef.current;
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      if (audioEl) {
+        audioEl.pause();
+        audioEl.src = '';
+        audioEl.load();
+      }
       if (audioUrl) URL.revokeObjectURL(audioUrl);
       cancel();
     };
@@ -175,6 +182,12 @@ function SpeakingContent() {
 
   const resetRecording = () => {
     setAudioBlob(null);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = '';
+      audioRef.current.load();
+    }
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
     setAudioUrl(null);
     setRecordingTime(0);
     setError(null);
@@ -380,7 +393,7 @@ function SpeakingContent() {
                         Re-record
                       </button>
                       {audioUrl && (
-                        <audio src={audioUrl} controls className="hidden" />
+                        <audio ref={audioRef} src={audioUrl} controls className="hidden" />
                       )}
                     </div>
                     

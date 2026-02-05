@@ -38,7 +38,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { essayText, targetBand } = await request.json();
+    let payload: { essayText?: string; targetBand?: string; prompt?: string } | null = null;
+    try {
+      payload = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+
+    const essayText = payload?.essayText ?? '';
+    const targetBand = payload?.targetBand ?? '7.0';
+    const prompt = payload?.prompt ?? '';
 
     // 2. Validation
     if (!essayText || essayText.split(/\s+/).length < 250) {
@@ -73,7 +82,7 @@ export async function POST(request: Request) {
     */
 
     // 4. AI Evaluation
-    const evaluation = await evaluateEssay(essayText, targetBand);
+    const evaluation = await evaluateEssay(essayText, targetBand, prompt);
 
     // 5. Save to Database
     const { data: submission, error: saveError } = await supabase

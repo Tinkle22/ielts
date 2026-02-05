@@ -38,6 +38,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <Link href="/admin/notifications" className="block px-3 py-2 rounded-xl hover:bg-slate-50 font-semibold text-slate-800">
               Notifications
             </Link>
+            <Link href="/admin/questions" className="block px-3 py-2 rounded-xl hover:bg-slate-50 font-semibold text-slate-800">
+              Questions
+            </Link>
           </nav>
         </aside>
         <main>{children}</main>
@@ -45,4 +48,3 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     </div>
   );
 }
-

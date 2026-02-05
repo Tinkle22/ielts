@@ -20,6 +20,7 @@ export default function AdminUsersPage() {
   const [pageSize, setPageSize] = useState(20);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -41,6 +42,29 @@ export default function AdminUsersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, role, page, pageSize]);
 
+  const exportEmails = async () => {
+    setExporting(true);
+    try {
+      const res = await fetch('/api/admin/users/export', { method: 'GET' });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        const message = (payload as { error?: string } | null)?.error ?? 'Export failed';
+        throw new Error(message);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `emails-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const totalPages = Math.max(Math.ceil(total / pageSize), 1);
 
   return (
@@ -48,6 +72,13 @@ export default function AdminUsersPage() {
       <div className="flex flex-col md:flex-row md:items-center gap-3 justify-between mb-4">
         <h1 className="text-xl font-bold text-slate-900">Users</h1>
         <div className="flex items-center gap-2">
+          <button
+            onClick={exportEmails}
+            disabled={exporting}
+            className="px-3 h-10 inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50 transition disabled:opacity-60"
+          >
+            {exporting ? 'Exporting…' : 'Export emails'}
+          </button>
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -151,4 +182,3 @@ export default function AdminUsersPage() {
     </div>
   );
 }
-

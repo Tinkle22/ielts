@@ -50,7 +50,10 @@ export async function POST(request: Request) {
         if (!audioFile) {
             return NextResponse.json({ error: 'No audio file provided' }, { status: 400 });
         }
-        const transcript = await transcribeAudio(audioFile);
+        const namedAudio = (audioFile as any)?.name
+          ? audioFile
+          : new File([audioFile], 'recording.webm', { type: (audioFile as any)?.type || 'audio/webm' });
+        const transcript = await transcribeAudio(namedAudio);
         return NextResponse.json({ transcript: transcript || "" });
     }
 
@@ -100,7 +103,10 @@ export async function POST(request: Request) {
     }
 
     // 2. Transcribe Audio
-    const transcript = await transcribeAudio(audioFile);
+    const namedAudio = (audioFile as any)?.name
+      ? audioFile
+      : new File([audioFile], 'recording.webm', { type: (audioFile as any)?.type || 'audio/webm' });
+    const transcript = await transcribeAudio(namedAudio);
 
     if (!transcript || transcript.trim().length === 0) {
         return NextResponse.json({ error: 'Could not transcribe audio. Please speak clearly.' }, { status: 400 });

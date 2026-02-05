@@ -118,6 +118,7 @@ function FeedbackContent() {
     }
   };
 
+
   const renderAnnotatedContent = () => {
     if (!content || !result?.annotations) return <p className="whitespace-pre-wrap text-slate-700 leading-relaxed">{content}</p>;
 
