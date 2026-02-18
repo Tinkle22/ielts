@@ -55,7 +55,7 @@ export function TopBarLoader({ scope = 'all' }: { scope?: LoaderScope }) {
   if (!shouldRender) return null;
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-[60] pointer-events-none">
+    <div className="fixed top-0 left-0 right-0 z-60 pointer-events-none">
       <div className={`h-1 bg-linear-to-r from-primary via-indigo-500 to-primary transition-opacity ${isLoading ? 'opacity-100' : 'opacity-0'}`}>
         <div className={`h-full w-1/3 bg-white/30 ${isLoading ? 'animate-progress-indeterminate' : ''}`} />
       </div>

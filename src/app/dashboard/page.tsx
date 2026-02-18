@@ -191,7 +191,7 @@ const DailyTipCard = () => {
   const tip = SPEAKING_TIPS[dayOfYear % SPEAKING_TIPS.length];
 
   return (
-    <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden group">
+    <div className="bg-linear-to-br from-indigo-600 to-violet-700 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden group">
       <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 blur-3xl rounded-full -mr-16 -mt-16" />
       
       <div className="relative z-10">

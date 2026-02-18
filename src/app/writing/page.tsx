@@ -184,7 +184,7 @@ function WritingContent() {
               <select
                 value={selectedQuestionId}
                 onChange={(e) => setSelectedQuestionId(e.target.value)}
-                className="w-full sm:w-auto min-w-[200px] max-w-full appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-lg py-2.5 pl-4 pr-10 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all cursor-pointer"
+                className="w-full sm:w-auto min-w-50 max-w-full appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-lg py-2.5 pl-4 pr-10 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all cursor-pointer"
               >
                 {options.map((q, i) => (
                   <option key={q.id} value={q.id}>

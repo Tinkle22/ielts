@@ -6,6 +6,7 @@
     "button-type": "off",
     "axe/name-role-value": "off",
     "axe/forms": "off",
-    "axe/language": "off"
+    "axe/language": "off",
+    "no-inline-styles": "off"
   }
 }

@@ -67,7 +67,7 @@ export default function WritingPracticePage() {
           {/* Custom Question Card */}
           <button 
             onClick={() => router.push(`/writing?q=${customIndex}`)}
-            className="group relative overflow-hidden bg-white p-6 rounded-2xl border-2 border-dashed border-slate-300 hover:border-primary/50 transition-all text-left flex flex-col justify-center min-h-[200px]"
+            className="group relative overflow-hidden bg-white p-6 rounded-2xl border-2 border-dashed border-slate-300 hover:border-primary/50 transition-all text-left flex flex-col justify-center min-h-50"
           >
             <div className="flex flex-col items-center gap-4 text-center w-full">
               <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">

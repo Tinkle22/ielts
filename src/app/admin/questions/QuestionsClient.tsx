@@ -681,7 +681,7 @@ export default function QuestionsClient() {
               ) : items.length === 0 ? (
                 <div className="p-6 text-sm text-slate-500">No questions found.</div>
               ) : (
-                <div className="max-h-[560px] overflow-auto">
+                <div className="max-h-140 overflow-auto">
                   {items.map((row) => {
                     const active = row.key === selectedKey;
                     const label =
