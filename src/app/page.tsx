@@ -2,7 +2,7 @@
 /* eslint-disable react/no-unescaped-entities */
 "use client";
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { CtaButton } from '@/components/ui/CtaButton';
@@ -26,6 +26,208 @@ const staggerContainer = {
 
 export default function Home() {
   const { user, loading } = useAuth();
+  const [selectedPlan, setSelectedPlan] = useState<'free' | 'standard' | 'premium' | 'oneoff'>('free');
+  const [phone, setPhone] = useState('');
+  const [operator, setOperator] = useState<'mtn' | 'airtel'>('mtn');
+  const [country, setCountry] = useState<'zm' | 'mw'>('zm');
+  const [currency, setCurrency] = useState<'USD' | 'ZMW'>('USD');
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'mobile-money' | 'card'>('mobile-money');
+  const [cardEmail, setCardEmail] = useState('');
+  const [cardFirstName, setCardFirstName] = useState('');
+  const [cardLastName, setCardLastName] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiryMonth, setCardExpiryMonth] = useState('');
+  const [cardExpiryYear, setCardExpiryYear] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [billingStreet, setBillingStreet] = useState('');
+  const [billingCity, setBillingCity] = useState('');
+  const [billingState, setBillingState] = useState('');
+  const [billingPostalCode, setBillingPostalCode] = useState('');
+  const [billingCountry, setBillingCountry] = useState('US');
+
+  const plans = [
+    {
+      id: 'free' as const,
+      name: 'Free',
+      price: 0,
+      priceLabel: 'Free',
+      description: 'Get started with weekly practice',
+      features: ['2 Speaking sessions per week', '3 Writing sessions per week', 'Basic progress tracking'],
+    },
+    {
+      id: 'standard' as const,
+      name: 'Standard',
+      price: 1,
+      priceLabel: '$1 / month',
+      description: 'Daily practice with generous limits',
+      features: ['10 Speaking sessions per day', '10 Writing sessions per day', 'Advanced tips'],
+    },
+    {
+      id: 'premium' as const,
+      name: 'Unlimited',
+      price: 20,
+      priceLabel: '$20 / month',
+      description: 'Unlimited practice for serious prep',
+      features: ['Unlimited Speaking', 'Unlimited Writing', 'Priority insights'],
+    },
+    {
+      id: 'oneoff' as const,
+      name: '3 Months',
+      price: 30,
+      priceLabel: '$30 one-off',
+      description: 'Unlimited sessions for 3 months',
+      features: ['Unlimited Speaking', 'Unlimited Writing', '3 months access'],
+    },
+  ];
+
+  const startMobileCheckout = async () => {
+    if (!user) return;
+    if (selectedPlan === 'free') {
+      setCheckoutMessage('Free plan selected. Continue in your dashboard to start practicing.');
+      if (user) window.location.href = '/dashboard';
+      return;
+    }
+    if (!phone.trim()) {
+      setCheckoutMessage('Please enter a valid phone number.');
+      return;
+    }
+    setCheckoutLoading(true);
+    setCheckoutMessage(null);
+    const plan = plans.find((p) => p.id === selectedPlan);
+    try {
+      const res = await fetch('/api/billing/lenco', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          method: 'mobile-money',
+          plan: selectedPlan,
+          amount: plan?.price ?? 5,
+          currency,
+          phone,
+          operator,
+          country,
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        const message = payload?.error ?? 'Payment initiation failed.';
+        throw new Error(message);
+      }
+      const status = payload?.data?.status ?? 'pending';
+      setCheckoutMessage(
+        status === 'pay-offline'
+          ? 'Payment initiated. Please authorize the payment on your phone.'
+          : 'Payment initiated. Please complete the authorization on your phone.'
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Payment initiation failed.';
+      setCheckoutMessage(message);
+    } finally {
+      setCheckoutLoading(false);
+    }
+  };
+
+  const startCardCheckout = async () => {
+    if (!user) return;
+    if (selectedPlan === 'free') {
+      setCheckoutMessage('Free plan selected. Continue in your dashboard to start practicing.');
+      if (user) window.location.href = '/dashboard';
+      return;
+    }
+    if (!cardEmail.trim()) {
+      setCheckoutMessage('Please enter a valid email address.');
+      return;
+    }
+    if (!cardFirstName.trim() || !cardLastName.trim()) {
+      setCheckoutMessage('Please enter the cardholder name.');
+      return;
+    }
+    if (!cardNumber.trim() || !cardExpiryMonth.trim() || !cardExpiryYear.trim() || !cardCvv.trim()) {
+      setCheckoutMessage('Please enter complete card details.');
+      return;
+    }
+    if (!billingStreet.trim() || !billingCity.trim() || !billingPostalCode.trim() || !billingCountry.trim()) {
+      setCheckoutMessage('Please complete the billing address.');
+      return;
+    }
+    setCheckoutLoading(true);
+    setCheckoutMessage(null);
+    const plan = plans.find((p) => p.id === selectedPlan);
+    try {
+      const res = await fetch('/api/billing/lenco', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          method: 'card',
+          plan: selectedPlan,
+          amount: plan?.price ?? 5,
+          currency,
+          email: cardEmail.trim(),
+          customer: {
+            firstName: cardFirstName.trim(),
+            lastName: cardLastName.trim(),
+          },
+          billing: {
+            streetAddress: billingStreet.trim(),
+            city: billingCity.trim(),
+            state: billingState.trim(),
+            postalCode: billingPostalCode.trim(),
+            country: billingCountry.trim(),
+          },
+          card: {
+            number: cardNumber.replace(/\s+/g, ''),
+            expiryMonth: cardExpiryMonth.trim(),
+            expiryYear: cardExpiryYear.trim(),
+            cvv: cardCvv.trim(),
+          },
+          redirectUrl: `${window.location.origin}/#pricing`,
+        }),
+      });
+      const payload = (await res.json()) as {
+        data?: {
+          status?: string
+          meta?: { authorization?: { redirect?: string } }
+        }
+        error?: string
+      };
+      if (!res.ok) {
+        const message = payload?.error ?? 'Payment initiation failed.';
+        throw new Error(message);
+      }
+      const redirect = payload?.data?.meta?.authorization?.redirect;
+      if (redirect) {
+        window.location.href = redirect;
+        return;
+      }
+      const status = payload?.data?.status ?? 'pending';
+      setCheckoutMessage(
+        status === 'successful'
+          ? 'Payment successful. You can continue in your dashboard.'
+          : 'Payment initiated. Complete any authorization prompts to finish.'
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Payment initiation failed.';
+      setCheckoutMessage(message);
+    } finally {
+      setCheckoutLoading(false);
+    }
+  };
+
+  const openPaymentWindow = () => {
+    if (selectedPlan === 'free') {
+      setCheckoutMessage('Free plan selected. Continue in your dashboard to start practicing.');
+      if (user) window.location.href = '/dashboard';
+      return;
+    }
+    if (user?.email && !cardEmail) {
+      setCardEmail(user.email);
+    }
+    setCheckoutMessage(null);
+    setPaymentOpen(true);
+  };
 
   return (
     <div className="min-h-screen bg-white font-sans text-slate-900 overflow-hidden">
@@ -78,7 +280,7 @@ export default function Home() {
         {/* Hero Section */}
         <section className="relative pt-32 pb-20 md:pt-40 md:pb-32 px-6 overflow-hidden">
           {/* Background Decor */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[600px] bg-blue-50/50 rounded-full blur-3xl -z-10 opacity-60 pointer-events-none" />
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-250 h-150 bg-blue-50/50 rounded-full blur-3xl -z-10 opacity-60 pointer-events-none" />
           
           <div className="container mx-auto max-w-4xl text-center">
             <motion.div
@@ -305,6 +507,270 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        <section id="pricing" className="py-24 px-6 bg-white border-t border-slate-100">
+          <div className="container mx-auto max-w-6xl">
+            <div className="text-center max-w-2xl mx-auto mb-16">
+              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">Simple Pricing</h2>
+              <p className="text-lg text-slate-500">Start free or unlock more sessions anytime.</p>
+            </div>
+            <div className="grid md:grid-cols-4 gap-8">
+              {plans.map((plan) => (
+                <div
+                  key={plan.id}
+                  className={`rounded-3xl border p-8 bg-white shadow-sm ${
+                    selectedPlan === plan.id ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-xl font-bold text-slate-900">{plan.name}</h3>
+                    {plan.id === 'free' && (
+                      <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
+                        Free
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-4xl font-bold text-slate-900 mb-2">
+                    {plan.priceLabel ?? `$${plan.price}`}
+                  </div>
+                  <p className="text-slate-500 mb-6">{plan.description}</p>
+                  <ul className="space-y-3 mb-6 text-sm text-slate-600">
+                    {plan.features.map((feature) => (
+                      <li key={feature} className="flex items-start gap-2">
+                        <Check className="w-4 h-4 text-blue-500 mt-0.5" />
+                        {feature}
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    onClick={() => setSelectedPlan(plan.id)}
+                    className="w-full py-3 rounded-xl font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    Select {plan.name}
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-12 bg-slate-50 border border-slate-100 rounded-3xl p-6 md:p-8">
+              <div className="flex flex-col md:flex-row md:items-center gap-6 justify-between">
+                <div>
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">Checkout with Lenco by Broadpay</h3>
+                  <p className="text-sm text-slate-500">
+                    Pay with mobile money or card in a secure payment window.
+                  </p>
+                </div>
+                {!user && !loading && (
+                  <Link href="/login">
+                    <CtaButton size="small" className="h-10 px-5 text-sm shadow-none">
+                      Sign in to pay
+                    </CtaButton>
+                  </Link>
+                )}
+              </div>
+              <div className="mt-6 flex flex-col md:flex-row md:items-center gap-4">
+                <div className="text-sm text-slate-500">
+                  Selected plan: <span className="font-semibold text-slate-900">{plans.find((p) => p.id === selectedPlan)?.name}</span>
+                </div>
+                <button
+                  onClick={openPaymentWindow}
+                  disabled={!user || checkoutLoading}
+                  className="h-11 px-6 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 transition disabled:opacity-60"
+                >
+                  {checkoutLoading ? 'Starting...' : selectedPlan === 'free' ? 'Activate Free' : 'Open payment window'}
+                </button>
+              </div>
+              {checkoutMessage && (
+                <p className="mt-4 text-sm font-medium text-slate-600">{checkoutMessage}</p>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {paymentOpen && (
+          <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 px-4 py-6 overflow-y-auto">
+            <div className="w-full max-w-3xl bg-white rounded-3xl p-6 md:p-8 shadow-xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-start justify-between gap-6">
+                <div>
+                  <h3 className="text-2xl font-bold text-slate-900">Complete your payment</h3>
+                  <p className="text-sm text-slate-500">
+                    {plans.find((p) => p.id === selectedPlan)?.name} · {plans.find((p) => p.id === selectedPlan)?.priceLabel}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setPaymentOpen(false)}
+                  className="h-10 px-4 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="mt-6 flex gap-3">
+                <button
+                  onClick={() => setPaymentMethod('mobile-money')}
+                  className={`flex-1 h-11 rounded-xl font-semibold border ${
+                    paymentMethod === 'mobile-money'
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  Mobile Money
+                </button>
+                <button
+                  onClick={() => setPaymentMethod('card')}
+                  className={`flex-1 h-11 rounded-xl font-semibold border ${
+                    paymentMethod === 'card'
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  Card
+                </button>
+              </div>
+              <div className="mt-6">
+                {paymentMethod === 'mobile-money' ? (
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <input
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="Mobile number"
+                      className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                    />
+                    <select
+                      value={operator}
+                      onChange={(e) => setOperator(e.target.value as 'mtn' | 'airtel')}
+                      className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                    >
+                      <option value="mtn">MTN</option>
+                      <option value="airtel">Airtel</option>
+                    </select>
+                    <select
+                      value={country}
+                      onChange={(e) => setCountry(e.target.value as 'zm' | 'mw')}
+                      className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                    >
+                      <option value="zm">Zambia</option>
+                      <option value="mw">Malawi</option>
+                    </select>
+                    <select
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZMW')}
+                      className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                    >
+                      <option value="USD">USD</option>
+                      <option value="ZMW">ZMW</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="grid md:grid-cols-2 gap-4">
+                      <input
+                        value={cardFirstName}
+                        onChange={(e) => setCardFirstName(e.target.value)}
+                        placeholder="First name"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                      <input
+                        value={cardLastName}
+                        onChange={(e) => setCardLastName(e.target.value)}
+                        placeholder="Last name"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                      <input
+                        value={cardEmail}
+                        onChange={(e) => setCardEmail(e.target.value)}
+                        placeholder="Email address"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
+                      />
+                    </div>
+                    <div className="grid md:grid-cols-2 gap-4">
+                      <input
+                        value={cardNumber}
+                        onChange={(e) => setCardNumber(e.target.value)}
+                        placeholder="Card number"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
+                      />
+                      <input
+                        value={cardExpiryMonth}
+                        onChange={(e) => setCardExpiryMonth(e.target.value)}
+                        placeholder="Expiry month (MM)"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                      <input
+                        value={cardExpiryYear}
+                        onChange={(e) => setCardExpiryYear(e.target.value)}
+                        placeholder="Expiry year (YYYY)"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                      <input
+                        value={cardCvv}
+                        onChange={(e) => setCardCvv(e.target.value)}
+                        placeholder="CVV"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                      <select
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZMW')}
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      >
+                        <option value="USD">USD</option>
+                        <option value="ZMW">ZMW</option>
+                      </select>
+                    </div>
+                    <div className="grid md:grid-cols-2 gap-4">
+                      <input
+                        value={billingStreet}
+                        onChange={(e) => setBillingStreet(e.target.value)}
+                        placeholder="Billing street address"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
+                      />
+                      <input
+                        value={billingCity}
+                        onChange={(e) => setBillingCity(e.target.value)}
+                        placeholder="City"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                      <input
+                        value={billingState}
+                        onChange={(e) => setBillingState(e.target.value)}
+                        placeholder="State / Province"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                      <input
+                        value={billingPostalCode}
+                        onChange={(e) => setBillingPostalCode(e.target.value)}
+                        placeholder="Postal code"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                      <input
+                        value={billingCountry}
+                        onChange={(e) => setBillingCountry(e.target.value)}
+                        placeholder="Country code (e.g. US)"
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="mt-6 flex flex-col md:flex-row md:items-center gap-4">
+                <button
+                  onClick={paymentMethod === 'mobile-money' ? startMobileCheckout : startCardCheckout}
+                  disabled={checkoutLoading}
+                  className="h-11 px-6 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 transition disabled:opacity-60"
+                >
+                  {checkoutLoading ? 'Starting...' : 'Pay now'}
+                </button>
+                <div className="text-sm text-slate-500">
+                  {paymentMethod === 'mobile-money'
+                    ? 'We will send a payment prompt to your phone.'
+                    : 'Your card payment may require 3D Secure authorization.'}
+                </div>
+              </div>
+              {checkoutMessage && (
+                <p className="mt-4 text-sm font-medium text-slate-600">{checkoutMessage}</p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Footer */}
         <footer className="py-12 px-6 bg-white border-t border-slate-100">
