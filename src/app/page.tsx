@@ -27,26 +27,19 @@ const staggerContainer = {
 export default function Home() {
   const { user, loading } = useAuth();
   const [selectedPlan, setSelectedPlan] = useState<'free' | 'standard' | 'premium' | 'oneoff'>('free');
-  const [phone, setPhone] = useState('');
-  const [operator, setOperator] = useState<'mtn' | 'airtel'>('mtn');
-  const [country, setCountry] = useState<'zm' | 'mw'>('zm');
   const [currency, setCurrency] = useState<'USD' | 'ZMW'>('USD');
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'mobile-money' | 'card'>('mobile-money');
-  const [cardEmail, setCardEmail] = useState('');
-  const [cardFirstName, setCardFirstName] = useState('');
-  const [cardLastName, setCardLastName] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiryMonth, setCardExpiryMonth] = useState('');
-  const [cardExpiryYear, setCardExpiryYear] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [billingStreet, setBillingStreet] = useState('');
-  const [billingCity, setBillingCity] = useState('');
-  const [billingState, setBillingState] = useState('');
-  const [billingPostalCode, setBillingPostalCode] = useState('');
-  const [billingCountry, setBillingCountry] = useState('US');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerFirstName, setCustomerFirstName] = useState('');
+  const [customerLastName, setCustomerLastName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerAddress, setCustomerAddress] = useState('');
+  const [customerCity, setCustomerCity] = useState('');
+  const [customerState, setCustomerState] = useState('');
+  const [customerPostalCode, setCustomerPostalCode] = useState('');
+  const [customerCountry, setCustomerCountry] = useState('ZM');
 
   const plans = [
     {
@@ -83,73 +76,26 @@ export default function Home() {
     },
   ];
 
-  const startMobileCheckout = async () => {
+  const startDpoCheckout = async () => {
     if (!user) return;
     if (selectedPlan === 'free') {
       setCheckoutMessage('Free plan selected. Continue in your dashboard to start practicing.');
       if (user) window.location.href = '/dashboard';
       return;
     }
-    if (!phone.trim()) {
-      setCheckoutMessage('Please enter a valid phone number.');
-      return;
-    }
-    setCheckoutLoading(true);
-    setCheckoutMessage(null);
-    const plan = plans.find((p) => p.id === selectedPlan);
-    try {
-      const res = await fetch('/api/billing/lenco', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          method: 'mobile-money',
-          plan: selectedPlan,
-          amount: plan?.price ?? 5,
-          currency,
-          phone,
-          operator,
-          country,
-        }),
-      });
-      const payload = await res.json();
-      if (!res.ok) {
-        const message = payload?.error ?? 'Payment initiation failed.';
-        throw new Error(message);
-      }
-      const status = payload?.data?.status ?? 'pending';
-      setCheckoutMessage(
-        status === 'pay-offline'
-          ? 'Payment initiated. Please authorize the payment on your phone.'
-          : 'Payment initiated. Please complete the authorization on your phone.'
-      );
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Payment initiation failed.';
-      setCheckoutMessage(message);
-    } finally {
-      setCheckoutLoading(false);
-    }
-  };
-
-  const startCardCheckout = async () => {
-    if (!user) return;
-    if (selectedPlan === 'free') {
-      setCheckoutMessage('Free plan selected. Continue in your dashboard to start practicing.');
-      if (user) window.location.href = '/dashboard';
-      return;
-    }
-    if (!cardEmail.trim()) {
+    if (!customerEmail.trim()) {
       setCheckoutMessage('Please enter a valid email address.');
       return;
     }
-    if (!cardFirstName.trim() || !cardLastName.trim()) {
-      setCheckoutMessage('Please enter the cardholder name.');
+    if (!customerFirstName.trim() || !customerLastName.trim()) {
+      setCheckoutMessage('Please enter your full name.');
       return;
     }
-    if (!cardNumber.trim() || !cardExpiryMonth.trim() || !cardExpiryYear.trim() || !cardCvv.trim()) {
-      setCheckoutMessage('Please enter complete card details.');
+    if (!customerPhone.trim()) {
+      setCheckoutMessage('Please enter a valid phone number.');
       return;
     }
-    if (!billingStreet.trim() || !billingCity.trim() || !billingPostalCode.trim() || !billingCountry.trim()) {
+    if (!customerAddress.trim() || !customerCity.trim() || !customerPostalCode.trim() || !customerCountry.trim()) {
       setCheckoutMessage('Please complete the billing address.');
       return;
     }
@@ -161,53 +107,46 @@ export default function Home() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          method: 'card',
+          action: 'create',
           plan: selectedPlan,
           amount: plan?.price ?? 5,
           currency,
-          email: cardEmail.trim(),
           customer: {
-            firstName: cardFirstName.trim(),
-            lastName: cardLastName.trim(),
+            firstName: customerFirstName.trim(),
+            lastName: customerLastName.trim(),
+            email: customerEmail.trim(),
+            phone: customerPhone.trim(),
+            address: customerAddress.trim(),
+            city: customerCity.trim(),
+            state: customerState.trim(),
+            postalCode: customerPostalCode.trim(),
+            country: customerCountry.trim(),
           },
-          billing: {
-            streetAddress: billingStreet.trim(),
-            city: billingCity.trim(),
-            state: billingState.trim(),
-            postalCode: billingPostalCode.trim(),
-            country: billingCountry.trim(),
-          },
-          card: {
-            number: cardNumber.replace(/\s+/g, ''),
-            expiryMonth: cardExpiryMonth.trim(),
-            expiryYear: cardExpiryYear.trim(),
-            cvv: cardCvv.trim(),
-          },
-          redirectUrl: `${window.location.origin}/#pricing`,
+          redirectUrl: `${window.location.origin}/dashboard`,
+          backUrl: `${window.location.origin}/#pricing`,
         }),
       });
       const payload = (await res.json()) as {
-        data?: {
-          status?: string
-          meta?: { authorization?: { redirect?: string } }
-        }
+        data?: { paymentUrl?: string }
         error?: string
+        result?: string
+        response?: string
+        debug?: Record<string, unknown>
       };
       if (!res.ok) {
-        const message = payload?.error ?? 'Payment initiation failed.';
+        const errorMessage = payload?.error ?? 'Payment initiation failed.'
+        const codeSuffix = payload?.result ? ` (${payload.result})` : ''
+        const responseSuffix = payload?.response ? `\n${payload.response}` : ''
+        const debugSuffix = payload?.debug ? `\n${JSON.stringify(payload.debug)}` : ''
+        const message = `${errorMessage}${codeSuffix}${responseSuffix}${debugSuffix}`
         throw new Error(message);
       }
-      const redirect = payload?.data?.meta?.authorization?.redirect;
-      if (redirect) {
-        window.location.href = redirect;
+      const paymentUrl = payload?.data?.paymentUrl;
+      if (paymentUrl) {
+        window.location.href = paymentUrl;
         return;
       }
-      const status = payload?.data?.status ?? 'pending';
-      setCheckoutMessage(
-        status === 'successful'
-          ? 'Payment successful. You can continue in your dashboard.'
-          : 'Payment initiated. Complete any authorization prompts to finish.'
-      );
+      setCheckoutMessage('Payment created. Follow the checkout link to complete payment.');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Payment initiation failed.';
       setCheckoutMessage(message);
@@ -222,8 +161,11 @@ export default function Home() {
       if (user) window.location.href = '/dashboard';
       return;
     }
-    if (user?.email && !cardEmail) {
-      setCardEmail(user.email);
+    if (user?.email && !customerEmail) {
+      setCustomerEmail(user.email);
+    }
+    if (!customerCountry) {
+      setCustomerCountry('ZM');
     }
     setCheckoutMessage(null);
     setPaymentOpen(true);
@@ -555,10 +497,8 @@ export default function Home() {
             <div className="mt-12 bg-slate-50 border border-slate-100 rounded-3xl p-6 md:p-8">
               <div className="flex flex-col md:flex-row md:items-center gap-6 justify-between">
                 <div>
-                  <h3 className="text-xl font-bold text-slate-900 mb-2">Checkout with Lenco by Broadpay</h3>
-                  <p className="text-sm text-slate-500">
-                    Pay with mobile money or card in a secure payment window.
-                  </p>
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">Checkout with DPO Pay</h3>
+                  <p className="text-sm text-slate-500">You will be redirected to a secure DPO Pay page.</p>
                 </div>
                 {!user && !loading && (
                   <Link href="/login">
@@ -604,166 +544,81 @@ export default function Home() {
                   Close
                 </button>
               </div>
-              <div className="mt-6 flex gap-3">
-                <button
-                  onClick={() => setPaymentMethod('mobile-money')}
-                  className={`flex-1 h-11 rounded-xl font-semibold border ${
-                    paymentMethod === 'mobile-money'
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  Mobile Money
-                </button>
-                <button
-                  onClick={() => setPaymentMethod('card')}
-                  className={`flex-1 h-11 rounded-xl font-semibold border ${
-                    paymentMethod === 'card'
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  Card
-                </button>
-              </div>
               <div className="mt-6">
-                {paymentMethod === 'mobile-money' ? (
-                  <div className="grid md:grid-cols-2 gap-4">
-                    <input
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="Mobile number"
-                      className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                    />
-                    <select
-                      value={operator}
-                      onChange={(e) => setOperator(e.target.value as 'mtn' | 'airtel')}
-                      className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                    >
-                      <option value="mtn">MTN</option>
-                      <option value="airtel">Airtel</option>
-                    </select>
-                    <select
-                      value={country}
-                      onChange={(e) => setCountry(e.target.value as 'zm' | 'mw')}
-                      className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                    >
-                      <option value="zm">Zambia</option>
-                      <option value="mw">Malawi</option>
-                    </select>
-                    <select
-                      value={currency}
-                      onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZMW')}
-                      className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                    >
-                      <option value="USD">USD</option>
-                      <option value="ZMW">ZMW</option>
-                    </select>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="grid md:grid-cols-2 gap-4">
-                      <input
-                        value={cardFirstName}
-                        onChange={(e) => setCardFirstName(e.target.value)}
-                        placeholder="First name"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                      <input
-                        value={cardLastName}
-                        onChange={(e) => setCardLastName(e.target.value)}
-                        placeholder="Last name"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                      <input
-                        value={cardEmail}
-                        onChange={(e) => setCardEmail(e.target.value)}
-                        placeholder="Email address"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
-                      />
-                    </div>
-                    <div className="grid md:grid-cols-2 gap-4">
-                      <input
-                        value={cardNumber}
-                        onChange={(e) => setCardNumber(e.target.value)}
-                        placeholder="Card number"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
-                      />
-                      <input
-                        value={cardExpiryMonth}
-                        onChange={(e) => setCardExpiryMonth(e.target.value)}
-                        placeholder="Expiry month (MM)"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                      <input
-                        value={cardExpiryYear}
-                        onChange={(e) => setCardExpiryYear(e.target.value)}
-                        placeholder="Expiry year (YYYY)"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                      <input
-                        value={cardCvv}
-                        onChange={(e) => setCardCvv(e.target.value)}
-                        placeholder="CVV"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                      <select
-                        value={currency}
-                        onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZMW')}
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      >
-                        <option value="USD">USD</option>
-                        <option value="ZMW">ZMW</option>
-                      </select>
-                    </div>
-                    <div className="grid md:grid-cols-2 gap-4">
-                      <input
-                        value={billingStreet}
-                        onChange={(e) => setBillingStreet(e.target.value)}
-                        placeholder="Billing street address"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
-                      />
-                      <input
-                        value={billingCity}
-                        onChange={(e) => setBillingCity(e.target.value)}
-                        placeholder="City"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                      <input
-                        value={billingState}
-                        onChange={(e) => setBillingState(e.target.value)}
-                        placeholder="State / Province"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                      <input
-                        value={billingPostalCode}
-                        onChange={(e) => setBillingPostalCode(e.target.value)}
-                        placeholder="Postal code"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                      <input
-                        value={billingCountry}
-                        onChange={(e) => setBillingCountry(e.target.value)}
-                        placeholder="Country code (e.g. US)"
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                      />
-                    </div>
-                  </div>
-                )}
+                <div className="grid md:grid-cols-2 gap-4">
+                  <input
+                    value={customerFirstName}
+                    onChange={(e) => setCustomerFirstName(e.target.value)}
+                    placeholder="First name"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  />
+                  <input
+                    value={customerLastName}
+                    onChange={(e) => setCustomerLastName(e.target.value)}
+                    placeholder="Last name"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  />
+                  <input
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    placeholder="Email address"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
+                  />
+                  <input
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    placeholder="Phone number"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  />
+                  <input
+                    value={customerAddress}
+                    onChange={(e) => setCustomerAddress(e.target.value)}
+                    placeholder="Street address"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
+                  />
+                  <input
+                    value={customerCity}
+                    onChange={(e) => setCustomerCity(e.target.value)}
+                    placeholder="City"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  />
+                  <input
+                    value={customerState}
+                    onChange={(e) => setCustomerState(e.target.value)}
+                    placeholder="State / Province"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  />
+                  <input
+                    value={customerPostalCode}
+                    onChange={(e) => setCustomerPostalCode(e.target.value)}
+                    placeholder="Postal code"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  />
+                  <input
+                    value={customerCountry}
+                    onChange={(e) => setCustomerCountry(e.target.value)}
+                    placeholder="Country code (e.g. ZM)"
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  />
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZMW')}
+                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="ZMW">ZMW</option>
+                  </select>
+                </div>
               </div>
               <div className="mt-6 flex flex-col md:flex-row md:items-center gap-4">
                 <button
-                  onClick={paymentMethod === 'mobile-money' ? startMobileCheckout : startCardCheckout}
+                  onClick={startDpoCheckout}
                   disabled={checkoutLoading}
                   className="h-11 px-6 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 transition disabled:opacity-60"
                 >
                   {checkoutLoading ? 'Starting...' : 'Pay now'}
                 </button>
-                <div className="text-sm text-slate-500">
-                  {paymentMethod === 'mobile-money'
-                    ? 'We will send a payment prompt to your phone.'
-                    : 'Your card payment may require 3D Secure authorization.'}
-                </div>
+                <div className="text-sm text-slate-500">You will continue on DPO Pay to finish checkout.</div>
               </div>
               {checkoutMessage && (
                 <p className="mt-4 text-sm font-medium text-slate-600">{checkoutMessage}</p>

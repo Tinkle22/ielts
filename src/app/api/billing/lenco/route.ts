@@ -1,11 +1,29 @@
 import { NextResponse } from 'next/server'
 import { getServerSupabase } from '@/lib/adminGuard'
 
-type LencoResponse = {
-  status: boolean
-  message: string
-  data?: Record<string, unknown>
+const extractXmlTag = (xml: string, tag: string) => {
+  const regex = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i')
+  const match = xml.match(regex)
+  return match ? match[1].trim() : null
 }
+
+const escapeXml = (value: string) =>
+  value.replace(/[<>&'"]/g, (char) => {
+    switch (char) {
+      case '<':
+        return '&lt;'
+      case '>':
+        return '&gt;'
+      case '&':
+        return '&amp;'
+      case "'":
+        return '&apos;'
+      case '"':
+        return '&quot;'
+      default:
+        return char
+    }
+  })
 
 export async function POST(request: Request) {
   try {
@@ -19,136 +37,153 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json()
-    const { amount, currency, phone, operator, country, plan, method, card, billing, customer, email, redirectUrl } =
-      body as {
-        amount?: number
-        currency?: 'USD' | 'ZMW'
-        phone?: string
-        operator?: 'mtn' | 'airtel'
-        country?: 'zm' | 'mw'
-        plan?: string
-        method?: 'mobile-money' | 'card'
+    const { action, amount, currency, plan, customer, redirectUrl, backUrl, transactionToken } = body as {
+      action?: 'create' | 'verify'
+      amount?: number
+      currency?: 'USD' | 'ZMW'
+      plan?: string
+      redirectUrl?: string
+      backUrl?: string
+      transactionToken?: string
+      customer?: {
+        firstName?: string
+        lastName?: string
         email?: string
-        redirectUrl?: string
-        card?: {
-          number?: string
-          expiryMonth?: string
-          expiryYear?: string
-          cvv?: string
-        }
-        billing?: {
-          streetAddress?: string
-          city?: string
-          state?: string
-          postalCode?: string
-          country?: string
-        }
-        customer?: {
-          firstName?: string
-          lastName?: string
-        }
+        phone?: string
+        address?: string
+        city?: string
+        state?: string
+        postalCode?: string
+        country?: string
       }
+    }
+
+    const companyToken = process.env.DPO_COMPANY_TOKEN ?? 'B3F59BE7-0756-420E-BB88-1D98E7A6B040'
+    const serviceType = process.env.DPO_SERVICE_TYPE ?? '54841'
+
+    if (action === 'verify') {
+      if (!transactionToken) {
+        return NextResponse.json({ error: 'Transaction token is required.' }, { status: 400 })
+      }
+      const verifyXml = `<?xml version="1.0" encoding="utf-8"?><API3G><Request>verifyToken</Request><CompanyToken>${escapeXml(
+        companyToken
+      )}</CompanyToken><TransactionToken>${escapeXml(transactionToken)}</TransactionToken></API3G>`
+      const verifyResponse = await fetch('https://secure.3gdirectpay.com/API/v6/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/xml' },
+        body: verifyXml,
+      })
+      const verifyText = await verifyResponse.text()
+      const result = extractXmlTag(verifyText, 'Result')
+      const explanation = extractXmlTag(verifyText, 'ResultExplanation')
+      const status = extractXmlTag(verifyText, 'TransactionStatus')
+      if (!verifyResponse.ok || !result || result !== '000') {
+        return NextResponse.json({ error: explanation ?? 'Verification failed.' }, { status: 400 })
+      }
+      return NextResponse.json({ data: { result, status, explanation } })
+    }
 
     if (!amount || amount <= 0) {
       return NextResponse.json({ error: 'Amount must be greater than 0.' }, { status: 400 })
     }
+    if (!customer?.firstName || !customer?.lastName || !customer?.email || !customer?.phone) {
+      return NextResponse.json({ error: 'Customer details are required.' }, { status: 400 })
+    }
+    if (!customer.address || !customer.city || !customer.postalCode || !customer.country) {
+      return NextResponse.json({ error: 'Customer address details are required.' }, { status: 400 })
+    }
+    if (!redirectUrl) {
+      return NextResponse.json({ error: 'Redirect URL is required.' }, { status: 400 })
+    }
+
     const selectedCurrency = currency || 'USD'
-    let amountInUsd = amount
-    if (selectedCurrency !== 'USD') {
-      const fxResponse = await fetch(
-        `https://api.exchangerate.host/convert?from=${selectedCurrency}&to=USD&amount=${amount}`
-      )
-      const fxPayload = (await fxResponse.json()) as { result?: number }
-      if (!fxResponse.ok || typeof fxPayload.result !== 'number' || !Number.isFinite(fxPayload.result)) {
-        return NextResponse.json({ error: 'Unable to convert currency to USD.' }, { status: 400 })
-      }
-      amountInUsd = fxPayload.result
+    if (!['USD', 'ZMW'].includes(selectedCurrency)) {
+      return NextResponse.json({ error: 'Unsupported currency.' }, { status: 400 })
     }
-    if (amountInUsd < 1) {
-      return NextResponse.json({ error: 'Amount must be at least $1.' }, { status: 400 })
-    }
-    const selectedMethod = method ?? 'mobile-money'
-    if (selectedMethod === 'mobile-money') {
-      if (!phone || !operator || !country) {
-        return NextResponse.json({ error: 'Phone, operator, and country are required.' }, { status: 400 })
-      }
-    }
-    if (selectedMethod === 'card') {
-      if (!email || !customer?.firstName || !customer?.lastName) {
-        return NextResponse.json({ error: 'Customer name and email are required.' }, { status: 400 })
-      }
-      if (!card?.number || !card?.expiryMonth || !card?.expiryYear || !card?.cvv) {
-        return NextResponse.json({ error: 'Card details are required.' }, { status: 400 })
-      }
-      if (!billing?.streetAddress || !billing?.city || !billing?.postalCode || !billing?.country) {
-        return NextResponse.json({ error: 'Billing address is required.' }, { status: 400 })
-      }
+    if (amount < 1) {
+      return NextResponse.json({ error: 'Amount must be at least 1.' }, { status: 400 })
     }
 
-    const apiKey = process.env.LENCO_SECRET_KEY
-    if (!apiKey) {
-      return NextResponse.json({ error: 'Lenco API key is not configured.' }, { status: 500 })
+    const referenceBase = `IELTS${Date.now()}`
+    const reference = referenceBase.replace(/[^a-zA-Z0-9]/g, '')
+    const serviceDescription = plan ? `IELTS Prep ${plan} plan` : 'IELTS Prep subscription'
+    const now = new Date()
+    const serviceDate = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
+      now.getDate()
+    ).padStart(2, '0')}`
+    const normalizedPhone = customer.phone.replace(/\D/g, '')
+    const countryCode = customer.country.trim().toUpperCase()
+    const postalCode = customer.postalCode.trim()
+    const state = customer.state?.trim() ?? ''
+    if (countryCode.length !== 2) {
+      return NextResponse.json({ error: 'Country code must be 2 letters.' }, { status: 400 })
     }
+    const createXml = `<?xml version="1.0" encoding="utf-8"?><API3G><Request>createToken</Request><CompanyToken>${escapeXml(
+      companyToken
+    )}</CompanyToken><ServiceType>${escapeXml(serviceType)}</ServiceType><PaymentAmount>${amount.toFixed(
+      2
+    )}</PaymentAmount><PaymentCurrency>${escapeXml(
+      selectedCurrency
+    )}</PaymentCurrency><CompanyRef>${escapeXml(
+      reference
+    )}</CompanyRef><CompanyRefUnique>0</CompanyRefUnique><RedirectURL>${escapeXml(
+      redirectUrl
+    )}</RedirectURL><BackURL>${escapeXml(
+      backUrl ?? redirectUrl
+    )}</BackURL><ServiceDescription>${escapeXml(
+      serviceDescription
+    )}</ServiceDescription><ServiceDate>${escapeXml(
+      serviceDate
+    )}</ServiceDate><CustomerFirstName>${escapeXml(
+      customer.firstName
+    )}</CustomerFirstName><CustomerLastName>${escapeXml(
+      customer.lastName
+    )}</CustomerLastName><CustomerEmail>${escapeXml(
+      customer.email
+    )}</CustomerEmail><CustomerPhone>${escapeXml(
+      normalizedPhone
+    )}</CustomerPhone><CustomerAddress>${escapeXml(
+      customer.address
+    )}</CustomerAddress><CustomerCity>${escapeXml(
+      customer.city
+    )}</CustomerCity><CustomerState>${escapeXml(
+      state
+    )}</CustomerState><CustomerZip>${escapeXml(
+      postalCode
+    )}</CustomerZip><CustomerCountry>${escapeXml(countryCode)}</CustomerCountry></API3G>`
 
-    const reference = `ielts_${plan ?? 'plan'}_${user.id}_${Date.now()}`
-    const endpoint =
-      selectedMethod === 'card'
-        ? 'https://api.lenco.co/access/v2/collections/card'
-        : 'https://api.lenco.co/access/v2/collections/mobile-money'
-    const payload =
-      selectedMethod === 'card'
-        ? {
-            amount: amountInUsd.toFixed(2),
-            currency: 'USD',
-            bearer: 'customer',
-            reference,
-            email,
-            customer: {
-              firstName: customer?.firstName,
-              lastName: customer?.lastName,
-            },
-            billing: {
-              streetAddress: billing?.streetAddress,
-              city: billing?.city,
-              state: billing?.state,
-              postalCode: billing?.postalCode,
-              country: billing?.country,
-            },
-            card: {
-              number: card?.number,
-              expiryMonth: card?.expiryMonth,
-              expiryYear: card?.expiryYear,
-              cvv: card?.cvv,
-            },
-            redirectUrl,
-          }
-        : {
-            amount: amountInUsd.toFixed(2),
-            currency: 'USD',
-            phone,
-            operator,
-            country,
-            bearer: 'customer',
-            reference,
-            metadata: { plan, user_id: user.id },
-          }
-
-    const response = await fetch(endpoint, {
+    const response = await fetch('https://secure.3gdirectpay.com/API/v6/', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/xml', Accept: 'application/xml' },
+      body: createXml,
     })
+    const responseText = await response.text()
+    const result = extractXmlTag(responseText, 'Result')
+    const explanation = extractXmlTag(responseText, 'ResultExplanation')
+    const token = extractXmlTag(responseText, 'TransToken') ?? extractXmlTag(responseText, 'TransactionToken')
 
-    const data = (await response.json()) as LencoResponse
-    if (!response.ok || data.status === false) {
-      const message = data?.message || 'Payment initiation failed.'
-      return NextResponse.json({ error: message }, { status: 400 })
+    if (!response.ok || !result || result !== '000' || !token) {
+      return NextResponse.json(
+        {
+          error: explanation ?? 'Payment initiation failed.',
+          result: result ?? 'unknown',
+          response: responseText.slice(0, 1000),
+          debug: {
+            serviceType,
+            currency: selectedCurrency,
+            amount: amount.toFixed(2),
+            companyRef: reference,
+            serviceDate,
+            countryCode,
+            phoneLength: normalizedPhone.length,
+          },
+        },
+        { status: 400 }
+      )
     }
 
-    return NextResponse.json({ data: data.data ?? {} })
+    const paymentUrl = `https://secure.3gdirectpay.com/payv3.php?ID=${token}`
+    return NextResponse.json({ data: { token, paymentUrl } })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Internal Server Error'
     return NextResponse.json({ error: message }, { status: 500 })
