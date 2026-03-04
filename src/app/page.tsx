@@ -53,8 +53,8 @@ export default function Home() {
     {
       id: 'standard' as const,
       name: 'Standard',
-      price: 1,
-      priceLabel: '$1 / month',
+      price: 9.99,
+      priceLabel: '$9.99 / month',
       description: 'Daily practice with generous limits',
       features: ['10 Speaking sessions per day', '10 Writing sessions per day', 'Advanced tips'],
     },
@@ -76,11 +76,27 @@ export default function Home() {
     },
   ];
 
+  const openPaymentWindow = (planId: 'free' | 'standard' | 'premium' | 'oneoff') => {
+    if (!user) {
+      window.location.href = '/login';
+      return;
+    }
+    setSelectedPlan(planId);
+    
+    if (planId === 'free') {
+      startDpoCheckout(); // Will handle free logic internally
+      return;
+    }
+
+    setPaymentOpen(true);
+    setCheckoutMessage(null);
+  };
+
   const startDpoCheckout = async () => {
     if (!user) return;
     if (selectedPlan === 'free') {
-      setCheckoutMessage('Free plan selected. Continue in your dashboard to start practicing.');
-      if (user) window.location.href = '/dashboard';
+      // Just redirect to dashboard for free plan
+      window.location.href = '/dashboard';
       return;
     }
     if (!customerEmail.trim()) {
@@ -122,7 +138,7 @@ export default function Home() {
             postalCode: customerPostalCode.trim(),
             country: customerCountry.trim(),
           },
-          redirectUrl: `${window.location.origin}/dashboard`,
+          redirectUrl: `${window.location.origin}/dashboard/subscription`,
           backUrl: `${window.location.origin}/#pricing`,
         }),
       });
@@ -155,7 +171,7 @@ export default function Home() {
     }
   };
 
-  const openPaymentWindow = () => {
+  const handleOpenPayment = () => {
     if (selectedPlan === 'free') {
       setCheckoutMessage('Free plan selected. Continue in your dashboard to start practicing.');
       if (user) window.location.href = '/dashboard';
@@ -485,67 +501,47 @@ export default function Home() {
                     ))}
                   </ul>
                   <button
-                    onClick={() => setSelectedPlan(plan.id)}
-                    className="w-full py-3 rounded-xl font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 transition"
+                    onClick={() => openPaymentWindow(plan.id)}
+                    className={`w-full py-3 rounded-xl font-semibold border transition ${
+                      selectedPlan === plan.id 
+                        ? 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800' 
+                        : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
                   >
-                    Select {plan.name}
+                    {plan.id === 'free' ? 'Get Started' : `Select ${plan.name}`}
                   </button>
                 </div>
               ))}
-            </div>
-
-            <div className="mt-12 bg-slate-50 border border-slate-100 rounded-3xl p-6 md:p-8">
-              <div className="flex flex-col md:flex-row md:items-center gap-6 justify-between">
-                <div>
-                  <h3 className="text-xl font-bold text-slate-900 mb-2">Checkout with DPO Pay</h3>
-                  <p className="text-sm text-slate-500">You will be redirected to a secure DPO Pay page.</p>
-                </div>
-                {!user && !loading && (
-                  <Link href="/login">
-                    <CtaButton size="small" className="h-10 px-5 text-sm shadow-none">
-                      Sign in to pay
-                    </CtaButton>
-                  </Link>
-                )}
-              </div>
-              <div className="mt-6 flex flex-col md:flex-row md:items-center gap-4">
-                <div className="text-sm text-slate-500">
-                  Selected plan: <span className="font-semibold text-slate-900">{plans.find((p) => p.id === selectedPlan)?.name}</span>
-                </div>
-                <button
-                  onClick={openPaymentWindow}
-                  disabled={!user || checkoutLoading}
-                  className="h-11 px-6 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 transition disabled:opacity-60"
-                >
-                  {checkoutLoading ? 'Starting...' : selectedPlan === 'free' ? 'Activate Free' : 'Open payment window'}
-                </button>
-              </div>
-              {checkoutMessage && (
-                <p className="mt-4 text-sm font-medium text-slate-600">{checkoutMessage}</p>
-              )}
             </div>
           </div>
         </section>
 
         {paymentOpen && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 px-4 py-6 overflow-y-auto">
-            <div className="w-full max-w-3xl bg-white rounded-3xl p-6 md:p-8 shadow-xl max-h-[90vh] overflow-y-auto">
-              <div className="flex items-start justify-between gap-6">
-                <div>
-                  <h3 className="text-2xl font-bold text-slate-900">Complete your payment</h3>
-                  <p className="text-sm text-slate-500">
-                    {plans.find((p) => p.id === selectedPlan)?.name} · {plans.find((p) => p.id === selectedPlan)?.priceLabel}
-                  </p>
-                </div>
-                <button
-                  onClick={() => setPaymentOpen(false)}
-                  className="h-10 px-4 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
-                >
-                  Close
-                </button>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 py-6 overflow-y-auto backdrop-blur-sm">
+            <div className="w-full max-w-2xl bg-white rounded-3xl p-6 md:p-8 shadow-xl max-h-[90vh] overflow-y-auto relative">
+              <button
+                onClick={() => setPaymentOpen(false)}
+                className="absolute top-6 right-6 p-2 rounded-full hover:bg-slate-50 text-slate-400 hover:text-slate-600 transition"
+              >
+                <span className="sr-only">Close</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              </button>
+
+              <div className="mb-8">
+                <h3 className="text-2xl font-bold text-slate-900">Complete your payment</h3>
+                <p className="text-slate-500 mt-1">
+                  You selected <span className="font-semibold text-slate-900">{plans.find((p) => p.id === selectedPlan)?.name}</span> plan · {plans.find((p) => p.id === selectedPlan)?.priceLabel}
+                </p>
               </div>
-              <div className="mt-6">
-                <div className="grid md:grid-cols-2 gap-4">
+
+              <div className="space-y-6">
+                {/* Billing Details Form */}
+                <div className="space-y-4">
+                  <h4 className="font-medium text-slate-900 flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-bold">1</div>
+                    Billing Details
+                  </h4>
+                  <div className="grid md:grid-cols-2 gap-4">
                   <input
                     value={customerFirstName}
                     onChange={(e) => setCustomerFirstName(e.target.value)}
@@ -600,29 +596,62 @@ export default function Home() {
                     placeholder="Country code (e.g. ZM)"
                     className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
                   />
-                  <select
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZMW')}
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
+                  </div>
+                </div>
+
+                {/* Currency Selection */}
+                <div className="space-y-4">
+                  <h4 className="font-medium text-slate-900 flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-bold">2</div>
+                    Payment Method
+                  </h4>
+                  <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                    <div className="flex flex-col gap-2 mb-4">
+                      <label className="text-sm font-medium text-slate-700">Currency</label>
+                      <select
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZMW')}
+                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 w-full"
+                      >
+                        <option value="USD">USD - US Dollar</option>
+                        <option value="ZMW">ZMW - Zambian Kwacha</option>
+                      </select>
+                    </div>
+                    <p className="text-sm text-slate-500">
+                      You will be redirected to DPO Pay to complete your transaction securely.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-slate-100 flex flex-col gap-4">
+                  <button
+                    onClick={startDpoCheckout}
+                    disabled={checkoutLoading}
+                    className="w-full h-12 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800 transition disabled:opacity-60 flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10"
                   >
-                    <option value="USD">USD</option>
-                    <option value="ZMW">ZMW</option>
-                  </select>
+                    {checkoutLoading ? (
+                      <>
+                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        Processing...
+                      </>
+                    ) : (
+                      'Proceed to Payment'
+                    )}
+                  </button>
+                  
+                  {checkoutMessage && (
+                    <div className={`p-4 rounded-xl text-sm font-medium ${
+                      checkoutMessage.includes('created') ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
+                    }`}>
+                      {checkoutMessage}
+                    </div>
+                  )}
+                  
+                  <p className="text-center text-xs text-slate-400">
+                    By proceeding, you agree to our Terms of Service and Privacy Policy.
+                  </p>
                 </div>
               </div>
-              <div className="mt-6 flex flex-col md:flex-row md:items-center gap-4">
-                <button
-                  onClick={startDpoCheckout}
-                  disabled={checkoutLoading}
-                  className="h-11 px-6 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 transition disabled:opacity-60"
-                >
-                  {checkoutLoading ? 'Starting...' : 'Pay now'}
-                </button>
-                <div className="text-sm text-slate-500">You will continue on DPO Pay to finish checkout.</div>
-              </div>
-              {checkoutMessage && (
-                <p className="mt-4 text-sm font-medium text-slate-600">{checkoutMessage}</p>
-              )}
             </div>
           </div>
         )}

@@ -77,10 +77,46 @@ export async function POST(request: Request) {
       const result = extractXmlTag(verifyText, 'Result')
       const explanation = extractXmlTag(verifyText, 'ResultExplanation')
       const status = extractXmlTag(verifyText, 'TransactionStatus')
+      const transactionAmount = extractXmlTag(verifyText, 'TransactionAmount')
+      const transactionCurrency = extractXmlTag(verifyText, 'TransactionCurrency')
+      const companyRef = extractXmlTag(verifyText, 'CompanyRef') // e.g., 'IELTSfree...'
+
       if (!verifyResponse.ok || !result || result !== '000') {
         return NextResponse.json({ error: explanation ?? 'Verification failed.' }, { status: 400 })
       }
-      return NextResponse.json({ data: { result, status, explanation } })
+
+      // If PAID, update subscription in DB
+      if (status === 'PAID') {
+        // Calculate subscription end date based on plan
+        // Get the subscription to know the plan
+        const { data: subData } = await supabase
+          .from('subscriptions')
+          .select('*')
+          .eq('transaction_token', transactionToken)
+          .single()
+
+        if (subData) {
+          const now = new Date()
+          const endDate = new Date(now)
+          
+          if (subData.plan_id === 'standard' || subData.plan_id === 'premium') {
+             // Monthly
+             endDate.setMonth(endDate.getMonth() + 1)
+          } else if (subData.plan_id === 'oneoff') {
+             // 3 months
+             endDate.setMonth(endDate.getMonth() + 3)
+          }
+
+          await supabase.from('subscriptions').update({
+            status: 'active',
+            start_date: now.toISOString(),
+            end_date: endDate.toISOString(),
+            updated_at: now.toISOString()
+          }).eq('id', subData.id)
+        }
+      }
+
+      return NextResponse.json({ data: { result, status, explanation, amount: transactionAmount, currency: transactionCurrency } })
     }
 
     if (!amount || amount <= 0) {
@@ -104,8 +140,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Amount must be at least 1.' }, { status: 400 })
     }
 
-    const referenceBase = `IELTS${Date.now()}`
-    const reference = referenceBase.replace(/[^a-zA-Z0-9]/g, '')
+    // Create a pending subscription record first
+    const reference = `IELTS${plan}${Date.now()}`.replace(/[^a-zA-Z0-9]/g, '')
+    
+    // Store pending subscription
+    const { error: dbError } = await supabase.from('subscriptions').insert({
+      user_id: user.id,
+      plan_id: plan,
+      status: 'pending',
+      amount: amount,
+      currency: selectedCurrency,
+      transaction_token: 'pending', // Will update with actual token after DPO response
+    })
+
+    if (dbError) {
+      console.error('Failed to create pending subscription:', dbError)
+      return NextResponse.json({ error: 'Database error creating subscription.' }, { status: 500 })
+    }
+
     const serviceDescription = plan ? `IELTS Prep ${plan} plan` : 'IELTS Prep subscription'
     const now = new Date()
     const serviceDate = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
@@ -151,6 +203,9 @@ export async function POST(request: Request) {
     const token = extractXmlTag(responseText, 'TransToken') ?? extractXmlTag(responseText, 'TransactionToken')
 
     if (!response.ok || !result || result !== '000' || !token) {
+      // Clean up pending subscription on failure
+      await supabase.from('subscriptions').delete().eq('transaction_token', 'pending').eq('user_id', user.id)
+      
       return NextResponse.json(
         {
           error: explanation ?? 'Payment initiation failed.',
@@ -169,6 +224,15 @@ export async function POST(request: Request) {
         { status: 400 }
       )
     }
+
+    // Update pending subscription with real token
+    await supabase
+      .from('subscriptions')
+      .update({ transaction_token: token })
+      .eq('user_id', user.id)
+      .eq('transaction_token', 'pending')
+      .order('created_at', { ascending: false })
+      .limit(1)
 
     const paymentUrl = `https://secure.3gdirectpay.com/payv3.php?ID=${token}`
     return NextResponse.json({ data: { token, paymentUrl } })

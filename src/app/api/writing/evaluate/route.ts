@@ -38,6 +38,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // 2. Subscription Check
+    const { checkLimits } = await import('@/lib/checkLimits');
+    const { allowed, usage } = await checkLimits(user.id, 'writing');
+    
+    if (!allowed) {
+        return NextResponse.json({ 
+            error: 'Subscription limit reached', 
+            code: 'LIMIT_REACHED',
+            usage 
+        }, { status: 403 });
+    }
+
     let payload: { essayText?: string; targetBand?: string; prompt?: string; questionId?: string } | null = null;
     try {
       payload = await request.json();

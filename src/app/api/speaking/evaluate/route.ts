@@ -38,8 +38,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // 2. Subscription Check (Only for final submission/evaluation, not intermediate transcription)
     const formData = await request.formData();
     const mode = formData.get('mode'); // 'transcribe', 'finalize_session', or undefined (default)
+
+    if (mode === 'finalize_session' || (!mode && formData.get('audio'))) {
+        const { checkLimits } = await import('@/lib/checkLimits');
+        const { allowed, usage } = await checkLimits(user.id, 'speaking');
+        
+        if (!allowed) {
+            return NextResponse.json({ 
+                error: 'Subscription limit reached', 
+                code: 'LIMIT_REACHED',
+                usage 
+            }, { status: 403 });
+        }
+    }
+
     const audioFile = formData.get('audio') as File;
     const targetBand = formData.get('targetBand') as string;
     const topic = formData.get('topic') as string;

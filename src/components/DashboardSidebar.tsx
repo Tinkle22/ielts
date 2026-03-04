@@ -14,7 +14,8 @@ import {
   Settings,
   Menu,
   Bell,
-  Sparkles
+  Sparkles,
+  CreditCard
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -26,6 +27,7 @@ const navItems = [
   { icon: Sparkles, label: 'Tips', href: '/dashboard/speaking-tips' },
   { icon: MessageSquare, label: 'Messages', href: '/dashboard/messages' },
   { icon: LineChart, label: 'History', href: '/dashboard/history' },
+  { icon: CreditCard, label: 'Subscription', href: '/dashboard/subscription' },
 ];
 
 export function DashboardSidebar() {
