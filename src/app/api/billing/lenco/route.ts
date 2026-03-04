@@ -110,7 +110,7 @@ export async function POST(request: Request) {
     const now = new Date()
     const serviceDate = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
       now.getDate()
-    ).padStart(2, '0')}`
+    ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
     const normalizedPhone = customer.phone.replace(/\D/g, '')
     const countryCode = customer.country.trim().toUpperCase()
     const postalCode = customer.postalCode.trim()
@@ -118,39 +118,27 @@ export async function POST(request: Request) {
     if (countryCode.length !== 2) {
       return NextResponse.json({ error: 'Country code must be 2 letters.' }, { status: 400 })
     }
-    const createXml = `<?xml version="1.0" encoding="utf-8"?><API3G><Request>createToken</Request><CompanyToken>${escapeXml(
-      companyToken
-    )}</CompanyToken><ServiceType>${escapeXml(serviceType)}</ServiceType><PaymentAmount>${amount.toFixed(
-      2
-    )}</PaymentAmount><PaymentCurrency>${escapeXml(
-      selectedCurrency
-    )}</PaymentCurrency><CompanyRef>${escapeXml(
-      reference
-    )}</CompanyRef><CompanyRefUnique>0</CompanyRefUnique><RedirectURL>${escapeXml(
-      redirectUrl
-    )}</RedirectURL><BackURL>${escapeXml(
-      backUrl ?? redirectUrl
-    )}</BackURL><ServiceDescription>${escapeXml(
-      serviceDescription
-    )}</ServiceDescription><ServiceDate>${escapeXml(
-      serviceDate
-    )}</ServiceDate><CustomerFirstName>${escapeXml(
-      customer.firstName
-    )}</CustomerFirstName><CustomerLastName>${escapeXml(
-      customer.lastName
-    )}</CustomerLastName><CustomerEmail>${escapeXml(
-      customer.email
-    )}</CustomerEmail><CustomerPhone>${escapeXml(
-      normalizedPhone
-    )}</CustomerPhone><CustomerAddress>${escapeXml(
-      customer.address
-    )}</CustomerAddress><CustomerCity>${escapeXml(
-      customer.city
-    )}</CustomerCity><CustomerState>${escapeXml(
-      state
-    )}</CustomerState><CustomerZip>${escapeXml(
-      postalCode
-    )}</CustomerZip><CustomerCountry>${escapeXml(countryCode)}</CustomerCountry></API3G>`
+    const createXml = `<?xml version="1.0" encoding="utf-8"?>
+<API3G>
+  <CompanyToken>${escapeXml(companyToken)}</CompanyToken>
+  <Request>createToken</Request>
+  <Transaction>
+    <PaymentAmount>${amount.toFixed(2)}</PaymentAmount>
+    <PaymentCurrency>${escapeXml(selectedCurrency)}</PaymentCurrency>
+    <CompanyRef>${escapeXml(reference)}</CompanyRef>
+    <RedirectURL>${escapeXml(redirectUrl)}</RedirectURL>
+    <BackURL>${escapeXml(backUrl ?? redirectUrl)}</BackURL>
+    <CompanyRefUnique>0</CompanyRefUnique>
+    <PTL>5</PTL>
+  </Transaction>
+  <Services>
+    <Service>
+      <ServiceType>${escapeXml(serviceType)}</ServiceType>
+      <ServiceDescription>${escapeXml(serviceDescription)}</ServiceDescription>
+      <ServiceDate>${escapeXml(serviceDate)}</ServiceDate>
+    </Service>
+  </Services>
+</API3G>`
 
     const response = await fetch('https://secure.3gdirectpay.com/API/v6/', {
       method: 'POST',
