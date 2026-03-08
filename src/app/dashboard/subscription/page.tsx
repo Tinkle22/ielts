@@ -8,10 +8,11 @@ import { createClient } from '@/lib/supabaseClient';
 import { Loader2, CreditCard, CheckCircle, AlertCircle, Calendar, Clock, PenTool } from 'lucide-react';
 import { PLAN_LIMITS, SubscriptionPlan } from '@/lib/subscriptionLimits';
 import Link from 'next/link';
-import { CtaButton } from '@/components/ui/CtaButton';
+import { Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { CtaButton } from '@/components/ui/CtaButton';
 
-export default function SubscriptionPage() {
+function SubscriptionContent() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -248,5 +249,17 @@ export default function SubscriptionPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function SubscriptionPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-slate-300" />
+      </div>
+    }>
+      <SubscriptionContent />
+    </Suspense>
   );
 }

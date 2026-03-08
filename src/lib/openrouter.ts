@@ -197,3 +197,82 @@ ${transcript}
     throw error;
   }
 };
+
+export const adaptQuestion = async (currentAnswer: string, nextQuestion: string, part: number, topic?: string): Promise<string> => {
+  if (!process.env.OPENROUTER_API_KEY) {
+    throw new Error('OPENROUTER_API_KEY is not defined');
+  }
+
+  const partContext = part ? `You are an IELTS speaking examiner conducting Part ${part} of the speaking test.` : 'You are an IELTS speaking examiner.';
+  const topicContext = topic ? ` The current overarching topic is: ${topic}.` : '';
+
+  const systemPrompt = `${partContext}${topicContext}
+Your goal is to maintain a natural conversation flow while ensuring the candidate is asked the required questions.
+You will be given the candidate's last answer and the next scheduled question.
+Adapt or rephrase the next scheduled question so it flows naturally from what the candidate just said, BUT do not change the core meaning or topic of the scheduled question.
+If the candidate's answer is already perfectly leading into the next question, you can just return the next question as is, or add a very brief transitional phrase (e.g. "Following up on that, ...", "I see. And what about...").
+Return ONLY the string of the new question. Do not include quotes or any other text.`;
+
+  const userPrompt = `Candidate's last answer:
+"""
+${currentAnswer}
+"""
+
+Next scheduled question:
+"""
+${nextQuestion}
+"""
+
+Adapted question:`;
+
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://ielts-coach.app',
+        'X-Title': 'IELTS Band Coach',
+      },
+      body: JSON.stringify({
+        model: 'openai/gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        temperature: 0.7,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.text();
+      try {
+           const parsedError = JSON.parse(errorData);
+           if (parsedError.error && parsedError.error.message && parsedError.error.message.includes('insufficient_quota')) {
+                // Silently fallback to the next question if quota is exceeded
+                console.warn('OpenRouter API quota exceeded during question adaptation. Falling back to original question.');
+                return nextQuestion;
+           }
+      } catch (e) {
+         // Ignore parse error
+      }
+      throw new Error(`OpenRouter API error: ${response.status} - ${errorData}`);
+    }
+
+    const data: OpenRouterResponse = await response.json();
+    const content = data.choices[0]?.message?.content;
+
+    if (!content) {
+       // fallback
+       return nextQuestion;
+    }
+    
+    // clean up any potential quotes
+    return content.trim().replace(/^["']|["']$/g, '');
+
+  } catch (error) {
+    console.error('AI Question Adaptation failed:', error);
+    // Fallback gracefully so the test can continue
+    return nextQuestion;
+  }
+};

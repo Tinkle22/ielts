@@ -27,8 +27,10 @@ function SpeakingPart1Content() {
       id: 'custom',
       title: 'Custom Interview',
       questions: [
-        'The examiner will ask you general questions about yourself.',
-        'Be prepared to talk about your home, family, job, and interests.',
+        'Could you tell me a little about where you live?',
+        'What do you like most about your hometown?',
+        'Do you think you will continue living there in the future?',
+        'Let\'s talk about your daily routine. What is a typical day like for you?',
       ],
     });
     return items;
@@ -36,6 +38,15 @@ function SpeakingPart1Content() {
   const safeIndex = Number.isNaN(topicIndex) ? 0 : topicIndex;
   const topic = list[safeIndex] || list[0];
   const isCustom = safeIndex === list.length - 1;
+
+  // We need to keep track of adapted questions
+  const [sessionQuestions, setSessionQuestions] = useState<string[]>([]);
+  
+  useEffect(() => {
+    if (topic?.questions?.length > 0) {
+      setSessionQuestions([...topic.questions]);
+    }
+  }, [topic]);
 
   // State
   const [stage, setStage] = useState<Stage>('idle');
@@ -139,7 +150,7 @@ function SpeakingPart1Content() {
   };
 
   const askQuestion = (index: number) => {
-    if (index >= questions.length) {
+    if (index >= sessionQuestions.length) {
       finishTest();
       return;
     }
@@ -151,7 +162,7 @@ function SpeakingPart1Content() {
     
     // Add a small delay for natural flow
     setTimeout(() => {
-        speak(questions[index], () => {
+        speak(sessionQuestions[index], () => {
             setStage('recording');
             startRecording(); // Auto-start recording
         });
@@ -171,39 +182,41 @@ function SpeakingPart1Content() {
       // Note: We proceed even if blob is null/empty to record a "skipped" answer
       
       const idx = currentQuestionIndexRef.current;
-      const question = questions[idx];
+      const question = sessionQuestions[idx];
       
-      let transcriptPromise: Promise<string>;
+      let answerTranscript = "(No answer provided)";
 
       if (blob && blob.size > 0) {
-          // Start transcription immediately
-          const formData = new FormData();
-          const fileToSend = new File([blob], 'recording.webm', { type: blob.type || 'audio/webm' });
-          formData.append('audio', fileToSend);
-          formData.append('mode', 'transcribe');
-          
-          // We don't await here to keep the UI fluid
-          transcriptPromise = fetch('/api/speaking/evaluate', {
-              method: 'POST',
-              body: formData
-          })
-          .then(async res => {
+          try {
+              // Hide latency with an acknowledgment first
+              const acknowledgments = ["Okay.", "Right.", "I see.", "Thank you."];
+              const randomAck = acknowledgments[Math.floor(Math.random() * acknowledgments.length)];
+              setStage('asking');
+              speak(randomAck, () => {});
+              
+              const formData = new FormData();
+              const fileToSend = new File([blob], 'recording.webm', { type: blob.type || 'audio/webm' });
+              formData.append('audio', fileToSend);
+              formData.append('mode', 'transcribe');
+              
+              const res = await fetch('/api/speaking/evaluate', {
+                  method: 'POST',
+                  body: formData
+              });
               const data = await res.json();
-              if (!res.ok) throw new Error(data.error || 'Transcription failed');
-              return data.transcript || "";
-          })
-          .catch(err => {
-              console.error("Transcription failed", err);
-              return "(Audio transcription failed)";
-          });
-      } else {
-          transcriptPromise = Promise.resolve("(No answer provided)");
+              if (res.ok && data.transcript) {
+                 answerTranscript = data.transcript;
+              }
+          } catch (e) {
+              console.error("Transcription failed", e);
+              answerTranscript = "(Audio transcription failed)";
+          }
       }
 
       const newAnswer = {
-          question: questions[idx],
+          question: sessionQuestions[idx],
           blob: blob || new Blob([]),
-          transcriptPromise
+          transcriptPromise: Promise.resolve(answerTranscript)
       };
 
       // Store the answer in state and ref
@@ -213,14 +226,55 @@ function SpeakingPart1Content() {
       setAudioBlob(null);
       
       // Check if we have more questions
-      if (idx + 1 < questions.length) {
-          // Transition to next question
-          const acknowledgments = ["Okay.", "Right.", "I see.", "Thank you."];
-          const randomAck = acknowledgments[Math.floor(Math.random() * acknowledgments.length)];
+      if (idx + 1 < sessionQuestions.length) {
           
-          speak(randomAck, () => {
+          let nextQuestion = sessionQuestions[idx + 1];
+          
+          // Try to adapt the question if we have a real answer transcript
+          if (answerTranscript.length > 10 && answerTranscript !== "(No answer provided)" && answerTranscript !== "(Audio transcription failed)") {
+              try {
+                  const adaptRes = await fetch('/api/speaking/adapt', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                          currentAnswer: answerTranscript,
+                          nextQuestion: nextQuestion,
+                          part: 1,
+                          topic: topic.title
+                      })
+                  });
+                  if (adaptRes.ok) {
+                      const adaptData = await adaptRes.json();
+                      if (adaptData.adaptedQuestion) {
+                          nextQuestion = adaptData.adaptedQuestion;
+                          
+                          // Update the sessionQuestions array so the new adapted question is recorded properly in the final evaluation
+                          setSessionQuestions(prev => {
+                              const updated = [...prev];
+                              updated[idx + 1] = nextQuestion;
+                              return updated;
+                          });
+                      }
+                  }
+              } catch (e) {
+                  console.error("Failed to adapt question", e);
+              }
+          }
+          
+          // We already spoke the acknowledgment earlier to hide the network latency, so just ask next question.
+          // Fallback just in case we didn't speak it.
+          if (!isSpeaking) {
               askQuestion(idx + 1);
-          });
+          } else {
+               // wait for it to finish speaking the ack if it hasn't
+               const checkSpeaking = setInterval(() => {
+                   // We actually can't easily poll isSpeaking effectively here without a ref
+                   // For simplicity, just use a slight timeout before asking next
+                   clearInterval(checkSpeaking);
+                   askQuestion(idx + 1);
+               }, 100);
+          }
+          
       } else {
           finishTest();
       }
