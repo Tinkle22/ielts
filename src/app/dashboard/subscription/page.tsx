@@ -71,7 +71,7 @@ function SubscriptionContent() {
         .gt('end_date', new Date().toISOString())
         .order('end_date', { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
 
       setSubscription(sub);
       

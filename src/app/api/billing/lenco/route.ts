@@ -143,15 +143,15 @@ export async function POST(request: Request) {
     // Create a pending subscription record first
     const reference = `IELTS${plan}${Date.now()}`.replace(/[^a-zA-Z0-9]/g, '')
     
-    // Store pending subscription
-    const { error: dbError } = await supabase.from('subscriptions').insert({
+    // Store pending subscription and get its ID
+    const { data: newSub, error: dbError } = await supabase.from('subscriptions').insert({
       user_id: user.id,
       plan_id: plan,
       status: 'pending',
       amount: amount,
       currency: selectedCurrency,
       transaction_token: 'pending', // Will update with actual token after DPO response
-    })
+    }).select().single()
 
     if (dbError) {
       console.error('Failed to create pending subscription:', dbError)
@@ -226,13 +226,12 @@ export async function POST(request: Request) {
     }
 
     // Update pending subscription with real token
-    await supabase
-      .from('subscriptions')
-      .update({ transaction_token: token })
-      .eq('user_id', user.id)
-      .eq('transaction_token', 'pending')
-      .order('created_at', { ascending: false })
-      .limit(1)
+    if (newSub?.id) {
+      await supabase
+        .from('subscriptions')
+        .update({ transaction_token: token })
+        .eq('id', newSub.id)
+    }
 
     const paymentUrl = `https://secure.3gdirectpay.com/payv3.php?ID=${token}`
     return NextResponse.json({ data: { token, paymentUrl } })

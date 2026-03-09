@@ -48,48 +48,33 @@ export function useTTS(): TTSHook {
     }
 
     audioRef.current.pause();
-    audioRef.current.currentTime = 0;
-    audioRef.current.onended = null;
-    audioRef.current.onerror = null;
-
     setIsSpeaking(true);
 
-    const controller = abortRef.current;
-    fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: trimmed, voice: 'nova', format: 'mp3' }),
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          const payload = await res.json().catch(() => null);
-          const message = (payload as { error?: string } | null)?.error ?? `TTS failed (${res.status})`;
-          throw new Error(message);
-        }
-        return res.blob();
-      })
-      .then((blob) => {
-        if (!audioRef.current) return;
-        const url = URL.createObjectURL(blob);
-        audioUrlRef.current = url;
-        audioRef.current.src = url;
-        audioRef.current.onended = () => {
-          setIsSpeaking(false);
-          if (onEnd) onEnd();
-        };
-        audioRef.current.onerror = () => {
-          setIsSpeaking(false);
-          if (onEnd) onEnd();
-        };
-        void audioRef.current.play();
-      })
-      .catch((err) => {
-        if ((err as { name?: string }).name === 'AbortError') return;
-        console.error(err);
+    const params = new URLSearchParams({
+      text: trimmed,
+      voice: 'nova',
+      format: 'mp3'
+    });
+
+    const url = `/api/tts?${params.toString()}`;
+    
+    audioRef.current.src = url;
+    audioRef.current.onended = () => {
+      setIsSpeaking(false);
+      if (onEnd) onEnd();
+    };
+    audioRef.current.onerror = () => {
+      setIsSpeaking(false);
+      // Fallback: if GET fails (e.g. text too long), we could use POST, 
+      // but for now just call onEnd
+      if (onEnd) onEnd();
+    };
+    
+    void audioRef.current.play().catch(err => {
+        console.error("Playback failed:", err);
         setIsSpeaking(false);
         if (onEnd) onEnd();
-      });
+    });
   }, []);
 
   const cancel = useCallback(() => {

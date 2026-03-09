@@ -14,7 +14,7 @@ export async function checkLimits(userId: string, type: 'speaking' | 'writing') 
     .gt('end_date', new Date().toISOString())
     .order('end_date', { ascending: false })
     .limit(1)
-    .single()
+    .maybeSingle()
 
   const planId = (sub?.plan_id as SubscriptionPlan) || 'free'
   const limits = PLAN_LIMITS[planId]

@@ -160,13 +160,13 @@ function SpeakingPart1Content() {
     currentQuestionIndexRef.current = index;
     setAudioBlob(null);
     
-    // Add a small delay for natural flow
+    // Add a very small delay for natural flow, but not too long
     setTimeout(() => {
         speak(sessionQuestions[index], () => {
             setStage('recording');
-            startRecording(); // Auto-start recording
+            startRecording(); 
         });
-    }, 800);
+    }, 200);
   };
 
   const finishTest = async () => {
@@ -263,16 +263,17 @@ function SpeakingPart1Content() {
           
           // We already spoke the acknowledgment earlier to hide the network latency, so just ask next question.
           // Fallback just in case we didn't speak it.
+          // If we are still speaking the acknowledgment, wait for it or just proceed
+          // We'll use a slightly more robust way to transition
+          const proceedToNext = () => askQuestion(idx + 1);
+          
           if (!isSpeaking) {
-              askQuestion(idx + 1);
+              proceedToNext();
           } else {
-               // wait for it to finish speaking the ack if it hasn't
-               const checkSpeaking = setInterval(() => {
-                   // We actually can't easily poll isSpeaking effectively here without a ref
-                   // For simplicity, just use a slight timeout before asking next
-                   clearInterval(checkSpeaking);
-                   askQuestion(idx + 1);
-               }, 100);
+               // The acknowledgment is still playing. We can either wait or interrupt.
+               // Natural conversation often has a small overlap or immediate transition.
+               // Let's wait up to 1s then proceed.
+               setTimeout(proceedToNext, 600);
           }
           
       } else {
