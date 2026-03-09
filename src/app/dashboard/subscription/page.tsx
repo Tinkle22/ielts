@@ -25,39 +25,6 @@ function SubscriptionContent() {
   useEffect(() => {
     if (!user) return;
     
-    const checkVerification = async () => {
-      // Check for DPO callback parameters
-      const transToken = searchParams.get('TransToken') || searchParams.get('TransactionToken');
-      
-      if (transToken && !verifying) {
-        setVerifying(true);
-        try {
-          const res = await fetch('/api/billing/lenco', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'verify',
-              transactionToken: transToken
-            })
-          });
-          
-          const data = await res.json();
-          
-          if (!res.ok) {
-            setVerifyMessage({ type: 'error', text: data.error || 'Payment verification failed.' });
-          } else {
-            setVerifyMessage({ type: 'success', text: 'Payment successful! Your subscription is now active.' });
-            // Remove query params to prevent re-verification
-            router.replace('/dashboard/subscription');
-          }
-        } catch {
-          setVerifyMessage({ type: 'error', text: 'An error occurred while verifying payment.' });
-        } finally {
-          setVerifying(false);
-        }
-      }
-    };
-
     const fetchData = async () => {
       setLoading(true);
       const supabase = createClient();
@@ -93,6 +60,40 @@ function SubscriptionContent() {
       });
       
       setLoading(false);
+    };
+
+    const checkVerification = async () => {
+      // Check for DPO callback parameters
+      const transToken = searchParams.get('TransToken') || searchParams.get('TransactionToken');
+      
+      if (transToken && !verifying) {
+        setVerifying(true);
+        try {
+          const res = await fetch('/api/billing/lenco', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'verify',
+              transactionToken: transToken
+            })
+          });
+          
+          const data = await res.json();
+          
+          if (!res.ok) {
+            setVerifyMessage({ type: 'error', text: data.error || 'Payment verification failed.' });
+          } else {
+            setVerifyMessage({ type: 'success', text: 'Payment successful! Your subscription is now active.' });
+            // Remove query params to prevent re-verification
+            router.replace('/dashboard/subscription');
+            fetchData(); // Refresh to catch the updated active subscription
+          }
+        } catch {
+          setVerifyMessage({ type: 'error', text: 'An error occurred while verifying payment.' });
+        } finally {
+          setVerifying(false);
+        }
+      }
     };
 
     if (searchParams.get('TransToken') || searchParams.get('TransactionToken')) {

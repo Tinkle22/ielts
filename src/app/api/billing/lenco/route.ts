@@ -107,12 +107,20 @@ export async function POST(request: Request) {
              endDate.setMonth(endDate.getMonth() + 3)
           }
 
-          await supabase.from('subscriptions').update({
+          const { error: updateError } = await supabase.from('subscriptions').update({
             status: 'active',
             start_date: now.toISOString(),
             end_date: endDate.toISOString(),
             updated_at: now.toISOString()
           }).eq('id', subData.id)
+
+          if (updateError) {
+             console.error("Failed to update subscription after payment:", updateError)
+             // We still continue to return success to the UI to not break the flow,
+             // but this error must be investigated.
+          }
+        } else {
+             console.error("No pending subscription found for token:", transactionToken)
         }
       }
 
