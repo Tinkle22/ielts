@@ -89,11 +89,17 @@ export async function POST(request: Request) {
       if (status === 'PAID') {
         // Calculate subscription end date based on plan
         // Get the subscription to know the plan
-        const { data: subData } = await supabase
+        const { data: subData, error: subscriptionLookupError } = await supabase
           .from('subscriptions')
           .select('*')
+          .eq('user_id', user.id)
           .eq('transaction_token', transactionToken)
           .single()
+
+        if (subscriptionLookupError) {
+          console.error('Failed to find subscription for verified payment:', subscriptionLookupError)
+          return NextResponse.json({ error: 'Could not locate the subscription for this payment.' }, { status: 500 })
+        }
 
         if (subData) {
           const now = new Date()
@@ -107,6 +113,23 @@ export async function POST(request: Request) {
              endDate.setMonth(endDate.getMonth() + 3)
           }
 
+          // Ensure this becomes the single active subscription for the user.
+          const { error: expireExistingError } = await supabase
+            .from('subscriptions')
+            .update({
+              status: 'expired',
+              end_date: now.toISOString(),
+              updated_at: now.toISOString(),
+            })
+            .eq('user_id', user.id)
+            .eq('status', 'active')
+            .neq('id', subData.id)
+
+          if (expireExistingError) {
+            console.error('Failed to expire previous active subscriptions:', expireExistingError)
+            return NextResponse.json({ error: 'Could not switch from the previous subscription.' }, { status: 500 })
+          }
+
           const { error: updateError } = await supabase.from('subscriptions').update({
             status: 'active',
             start_date: now.toISOString(),
@@ -116,11 +139,11 @@ export async function POST(request: Request) {
 
           if (updateError) {
              console.error("Failed to update subscription after payment:", updateError)
-             // We still continue to return success to the UI to not break the flow,
-             // but this error must be investigated.
+             return NextResponse.json({ error: 'Payment was confirmed, but activating the subscription failed.' }, { status: 500 })
           }
         } else {
              console.error("No pending subscription found for token:", transactionToken)
+             return NextResponse.json({ error: 'Payment was verified, but no matching subscription record was found.' }, { status: 404 })
         }
       }
 
@@ -248,3 +271,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
+
