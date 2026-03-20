@@ -79,14 +79,23 @@ function SubscriptionContent() {
           });
           
           const data = await res.json();
+          const verification = data?.data as {
+            status?: string;
+            normalizedStatus?: string;
+            subscriptionActivated?: boolean;
+          } | undefined;
           
           if (!res.ok) {
             setVerifyMessage({ type: 'error', text: data.error || 'Payment verification failed.' });
-          } else {
+          } else if (verification?.subscriptionActivated) {
             setVerifyMessage({ type: 'success', text: 'Payment successful! Your subscription is now active.' });
             // Remove query params to prevent re-verification
             router.replace('/dashboard/subscription');
             fetchData(); // Refresh to catch the updated active subscription
+          } else {
+            const providerStatus = verification?.status || verification?.normalizedStatus || 'unknown';
+            setVerifyMessage({ type: 'error', text: `Payment not yet confirmed by provider (status: ${providerStatus}).` });
+            router.replace('/dashboard/subscription');
           }
         } catch {
           setVerifyMessage({ type: 'error', text: 'An error occurred while verifying payment.' });
@@ -264,3 +273,4 @@ export default function SubscriptionPage() {
     </Suspense>
   );
 }
+

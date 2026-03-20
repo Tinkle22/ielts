@@ -146,16 +146,15 @@ export default function Home() {
         data?: { paymentUrl?: string }
         error?: string
         result?: string
-        response?: string
         debug?: Record<string, unknown>
       };
       if (!res.ok) {
+        if (payload?.debug) {
+          console.error('Payment initiation debug:', payload.debug);
+        }
         const errorMessage = payload?.error ?? 'Payment initiation failed.'
         const codeSuffix = payload?.result ? ` (${payload.result})` : ''
-        const responseSuffix = payload?.response ? `\n${payload.response}` : ''
-        const debugSuffix = payload?.debug ? `\n${JSON.stringify(payload.debug)}` : ''
-        const message = `${errorMessage}${codeSuffix}${responseSuffix}${debugSuffix}`
-        throw new Error(message);
+        throw new Error(`${errorMessage}${codeSuffix}`);
       }
       const paymentUrl = payload?.data?.paymentUrl;
       if (paymentUrl) {
@@ -679,3 +678,4 @@ export default function Home() {
     </div>
   );
 }
+
