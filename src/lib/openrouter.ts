@@ -7,6 +7,15 @@ export interface OpenRouterResponse {
     };
   }[];
 }
+export type AdaptConversationTurn = {
+  question: string;
+  answer: string;
+};
+
+type AdaptQuestionContext = {
+  currentQuestion?: string;
+  history?: AdaptConversationTurn[];
+};
 
 const parseAiJson = (content: string) => {
   try {
@@ -198,29 +207,87 @@ ${transcript}
   }
 };
 
-export const adaptQuestion = async (currentAnswer: string, nextQuestion: string, part: number, topic?: string): Promise<string> => {
+const sanitizeAdaptedQuestion = (content: string, fallbackQuestion: string): string => {
+  const cleaned = content
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/^adapted question:\s*/i, '')
+    .trim();
+
+  if (!cleaned) return fallbackQuestion;
+
+  const firstNonEmptyLine = cleaned
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+
+  return firstNonEmptyLine || fallbackQuestion;
+};
+
+export const adaptQuestion = async (
+  currentAnswer: string,
+  nextQuestion: string,
+  part: number,
+  topic?: string,
+  context?: AdaptQuestionContext
+): Promise<string> => {
   if (!process.env.OPENROUTER_API_KEY) {
     throw new Error('OPENROUTER_API_KEY is not defined');
   }
+
+  const safeCurrentAnswer = currentAnswer.trim();
+  const safeNextQuestion = nextQuestion.trim();
+  if (!safeCurrentAnswer || !safeNextQuestion) {
+    return nextQuestion;
+  }
+
+  const history = (context?.history ?? [])
+    .filter((turn) => turn.question?.trim() || turn.answer?.trim())
+    .slice(-4);
+
+  const historyBlock = history.length
+    ? history
+        .map((turn, index) => {
+          const question = turn.question?.trim() || '(No question captured)';
+          const answer = turn.answer?.trim() || '(No answer captured)';
+          return `Turn ${index + 1}
+Examiner question: ${question}
+Candidate answer: ${answer}`;
+        })
+        .join('\n\n')
+    : '(No previous turns available)';
+
+  const currentQuestionBlock = context?.currentQuestion?.trim()
+    ? context.currentQuestion.trim()
+    : '(Current question unavailable)';
 
   const partContext = part ? `You are an IELTS speaking examiner conducting Part ${part} of the speaking test.` : 'You are an IELTS speaking examiner.';
   const topicContext = topic ? ` The current overarching topic is: ${topic}.` : '';
 
   const systemPrompt = `${partContext}${topicContext}
 Your goal is to maintain a natural conversation flow while ensuring the candidate is asked the required questions.
-You will be given the candidate's last answer and the next scheduled question.
-Adapt or rephrase the next scheduled question so it flows naturally from what the candidate just said, BUT do not change the core meaning or topic of the scheduled question.
-If the candidate's answer is already perfectly leading into the next question, you can just return the next question as is, or add a very brief transitional phrase (e.g. "Following up on that, ...", "I see. And what about...").
-Return ONLY the string of the new question. Do not include quotes or any other text.`;
+You will receive recent conversation context, the most recent examiner question, the candidate's current answer, and the next scheduled question.
+Adapt or rephrase the next scheduled question so it follows naturally from the candidate's response and prior context.
+You must preserve the core intent of the next scheduled question.
+Do not introduce new IELTS topics, do not skip required content, and do not ask multiple new questions.
+Return ONLY one natural-language question string with no quotes, prefixes, bullets, or explanations.`;
 
-  const userPrompt = `Candidate's last answer:
+  const userPrompt = `Recent conversation context:
+${historyBlock}
+
+Most recent examiner question:
 """
-${currentAnswer}
+${currentQuestionBlock}
+"""
+
+Candidate's latest answer:
+"""
+${safeCurrentAnswer}
 """
 
 Next scheduled question:
 """
-${nextQuestion}
+${safeNextQuestion}
 """
 
 Adapted question:`;
@@ -251,7 +318,7 @@ Adapted question:`;
            if (parsedError.error && parsedError.error.message && parsedError.error.message.includes('insufficient_quota')) {
                 // Silently fallback to the next question if quota is exceeded
                 console.warn('OpenRouter API quota exceeded during question adaptation. Falling back to original question.');
-                return nextQuestion;
+                return safeNextQuestion;
            }
       } catch (e) {
          // Ignore parse error
@@ -264,15 +331,14 @@ Adapted question:`;
 
     if (!content) {
        // fallback
-       return nextQuestion;
+       return safeNextQuestion;
     }
-    
-    // clean up any potential quotes
-    return content.trim().replace(/^["']|["']$/g, '');
+
+    return sanitizeAdaptedQuestion(content, safeNextQuestion);
 
   } catch (error) {
     console.error('AI Question Adaptation failed:', error);
     // Fallback gracefully so the test can continue
-    return nextQuestion;
+    return safeNextQuestion;
   }
 };

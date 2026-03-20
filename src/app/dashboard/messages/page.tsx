@@ -5,6 +5,8 @@ import { useAuth } from '@/context/AuthContext';
 import { Plus, MessageSquare, ChevronRight, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useAsyncResource } from '@/hooks/useAsyncResource';
+import { InlineAsyncState } from '@/components/ui/InlineAsyncState';
 
 type Conversation = {
   id: string;
@@ -17,32 +19,49 @@ type Conversation = {
 };
 
 export default function UserMessagesPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [newSubject, setNewSubject] = useState('');
   const [newMessage, setNewMessage] = useState('');
   const [creatingLoading, setCreatingLoading] = useState(false);
   const router = useRouter();
 
-  useEffect(() => {
-    if (user) fetchConversations();
-  }, [user]);
-
-  const fetchConversations = async () => {
-    try {
-      const res = await fetch('/api/conversations');
-      if (res.ok) {
-        const data = await res.json();
-        setConversations(data);
+  const { isLoading, error, retry, reload } = useAsyncResource<void>(
+    async (signal) => {
+      if (!user) {
+        setConversations([]);
+        return;
       }
-    } catch (error) {
-      console.error('Failed to fetch conversations', error);
-    } finally {
-      setLoading(false);
+
+      const res = await fetch('/api/conversations', { signal });
+      const payload = (await res.json().catch(() => null)) as Conversation[] | { error?: string } | null;
+
+      if (!res.ok) {
+        const message = payload && !Array.isArray(payload) ? payload.error : null;
+        throw new Error(message || 'Failed to fetch conversations');
+      }
+
+      if (!Array.isArray(payload)) {
+        throw new Error('Unexpected conversations response shape.');
+      }
+
+      if (signal.aborted) return;
+      setConversations(payload);
+    },
+    {
+      enabled: Boolean(user),
+      watch: [user?.id],
+      pageKey: 'dashboard-messages',
+      timeoutMs: 12000,
     }
-  };
+  );
+
+  useEffect(() => {
+    if (!user && !authLoading) {
+      setConversations([]);
+    }
+  }, [user, authLoading]);
 
   const createConversation = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,31 +81,70 @@ export default function UserMessagesPage() {
       if (res.ok) {
         const data = await res.json();
         router.push(`/dashboard/messages/${data.id}`);
+        return;
       }
-    } catch (error) {
-      console.error('Failed to create conversation', error);
+
+      throw new Error('Failed to create conversation');
+    } catch (createError) {
+      console.error('Failed to create conversation', createError);
+    } finally {
       setCreatingLoading(false);
     }
   };
 
-  if (loading) return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-slate-300" /></div>;
+  if (authLoading || (isLoading && conversations.length === 0)) {
+    return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-slate-300" /></div>;
+  }
+
+  if (!user) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto">
+        <InlineAsyncState title="Sign in required" message="Please sign in to view your messages." onRetry={retry} />
+      </div>
+    );
+  }
+
+  if (error && conversations.length === 0) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto">
+        <InlineAsyncState title="Could not load messages" message={error} onRetry={retry} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
       <header className="px-6 pt-12 pb-6 bg-white border-b border-slate-100">
         <div className="max-w-4xl mx-auto flex justify-between items-center">
           <h1 className="text-2xl font-bold text-slate-900">Messages</h1>
-          <button
-            onClick={() => setIsCreating(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl hover:bg-primary/90 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            New Message
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void reload();
+              }}
+              className="px-3 py-2 text-sm rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+            >
+              Refresh
+            </button>
+            <button
+              onClick={() => setIsCreating(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl hover:bg-primary/90 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              New Message
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-6 py-8">
+        {error ? (
+          <div className="mb-6">
+            <InlineAsyncState title="Could not refresh messages" message={error} onRetry={retry} />
+          </div>
+        ) : null}
+
         {isCreating && (
           <div className="mb-8 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm animate-in fade-in slide-in-from-top-4">
             <h2 className="text-lg font-semibold mb-4">Start a new conversation</h2>

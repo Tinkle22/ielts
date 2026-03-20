@@ -13,6 +13,8 @@ import { useTTS } from '@/hooks/useTTS';
 type Stage = 'idle' | 'intro' | 'asking' | 'recording' | 'processing' | 'feedback_spoken' | 'completed';
 type Part3Topic = { id: string; title: string; questions: string[] };
 
+type ConversationTurn = { question: string; answer: string };
+
 function SpeakingPart3Content() {
   const { user, profile } = useAuth();
   const router = useRouter();
@@ -39,11 +41,16 @@ function SpeakingPart3Content() {
 
   // We need to keep track of adapted questions
   const [sessionQuestions, setSessionQuestions] = useState<string[]>([]);
-  
+  const sessionQuestionsRef = useRef<string[]>([]);
+  const conversationHistoryRef = useRef<ConversationTurn[]>([]);
+
   useEffect(() => {
-    if (topic?.questions?.length > 0) {
-      setSessionQuestions([...topic.questions]);
-    }
+    const nextQuestions = topic?.questions?.length ? [...topic.questions] : [];
+    sessionQuestionsRef.current = nextQuestions;
+    setSessionQuestions(nextQuestions);
+    conversationHistoryRef.current = [];
+    recordedAnswersRef.current = [];
+    setRecordedAnswers([]);
   }, [topic]);
 
   // State
@@ -154,22 +161,30 @@ function SpeakingPart3Content() {
   };
 
   const askQuestion = (index: number) => {
-    if (index >= sessionQuestions.length) {
+    const questionsForSession = sessionQuestionsRef.current;
+
+    if (index >= questionsForSession.length) {
       finishTest();
       return;
     }
-    
+
+    const questionToAsk = questionsForSession[index];
+    if (!questionToAsk) {
+      finishTest();
+      return;
+    }
+
     setStage('asking');
     setCurrentQuestionIndex(index);
     currentQuestionIndexRef.current = index;
     setAudioBlob(null);
-    
+
     // Add a very small delay for natural flow
     setTimeout(() => {
-        speak(sessionQuestions[index], () => {
-            setStage('recording');
-            startRecording();
-        });
+      speak(questionToAsk, () => {
+        setStage('recording');
+        startRecording();
+      });
     }, 200);
   };
 
@@ -184,10 +199,11 @@ function SpeakingPart3Content() {
   const handleAnswerSubmit = async (blobToSubmit?: Blob) => {
       const blob = blobToSubmit || audioBlob;
       // Note: We proceed even if blob is null/empty to record a "skipped" answer
-      
+
       const idx = currentQuestionIndexRef.current;
-      const question = sessionQuestions[idx];
-      
+      const questionsForSession = sessionQuestionsRef.current;
+      const question = questionsForSession[idx] || sessionQuestions[idx] || 'Question unavailable';
+
       let answerTranscript = "(No answer provided)";
 
       if (blob && blob.size > 0) {
@@ -202,7 +218,7 @@ function SpeakingPart3Content() {
               const fileToSend = new File([blob], 'recording.webm', { type: blob.type || 'audio/webm' });
               formData.append('audio', fileToSend);
               formData.append('mode', 'transcribe');
-              
+
               const res = await fetch('/api/speaking/evaluate', {
                   method: 'POST',
                   body: formData
@@ -218,7 +234,7 @@ function SpeakingPart3Content() {
       }
 
       const newAnswer = {
-          question: sessionQuestions[idx],
+          question,
           blob: blob || new Blob([]),
           transcriptPromise: Promise.resolve(answerTranscript)
       };
@@ -226,37 +242,41 @@ function SpeakingPart3Content() {
       // Store the answer in state and ref
       setRecordedAnswers(prev => [...prev, newAnswer]);
       recordedAnswersRef.current.push(newAnswer);
-      
-      setAudioBlob(null);
-      
-      // Check if we have more questions
-      if (idx + 1 < sessionQuestions.length) {
-          let nextQuestion = sessionQuestions[idx + 1];
 
-          // Try to adapt the question if we have a real answer transcript
-          if (answerTranscript.length > 10 && answerTranscript !== "(No answer provided)" && answerTranscript !== "(Audio transcription failed)") {
+      setAudioBlob(null);
+
+      const nextHistory = [...conversationHistoryRef.current, { question, answer: answerTranscript }];
+      conversationHistoryRef.current = nextHistory;
+
+      // Check if we have more questions
+      if (idx + 1 < questionsForSession.length) {
+          let nextQuestion = questionsForSession[idx + 1] || '';
+
+          const canAdapt =
+            Boolean(nextQuestion) &&
+            answerTranscript !== "(No answer provided)" &&
+            answerTranscript !== "(Audio transcription failed)" &&
+            answerTranscript.trim().length > 0;
+
+          // Try to adapt the question using current answer + recent context
+          if (canAdapt) {
               try {
                   const adaptRes = await fetch('/api/speaking/adapt', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({
+                          currentQuestion: question,
                           currentAnswer: answerTranscript,
-                          nextQuestion: nextQuestion,
+                          nextQuestion,
                           part: 3,
-                          topic: topic.title
+                          topic: topic.title,
+                          history: nextHistory,
                       })
                   });
                   if (adaptRes.ok) {
                       const adaptData = await adaptRes.json();
-                      if (adaptData.adaptedQuestion) {
-                          nextQuestion = adaptData.adaptedQuestion;
-                          
-                          // Update the sessionQuestions array so the new adapted question is recorded properly in the final evaluation
-                          setSessionQuestions(prev => {
-                              const updated = [...prev];
-                              updated[idx + 1] = nextQuestion;
-                              return updated;
-                          });
+                      if (typeof adaptData.adaptedQuestion === 'string' && adaptData.adaptedQuestion.trim()) {
+                          nextQuestion = adaptData.adaptedQuestion.trim();
                       }
                   }
               } catch (e) {
@@ -264,10 +284,17 @@ function SpeakingPart3Content() {
               }
           }
 
+          if (nextQuestion && nextQuestion !== questionsForSession[idx + 1]) {
+              const updatedQuestions = [...sessionQuestionsRef.current];
+              updatedQuestions[idx + 1] = nextQuestion;
+              sessionQuestionsRef.current = updatedQuestions;
+              setSessionQuestions(updatedQuestions);
+          }
+
           // We already spoke the acknowledgment earlier to hide the network latency, so just ask next question.
           // Fallback just in case we didn't speak it.
           const proceedToNext = () => askQuestion(idx + 1);
-          
+
           if (!isSpeaking) {
               proceedToNext();
           } else {
@@ -657,3 +684,4 @@ export default function SpeakingPart3Page() {
     </Suspense>
   );
 }
+

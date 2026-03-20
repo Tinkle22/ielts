@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Bell, Check, Loader2, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useAsyncResource } from '@/hooks/useAsyncResource';
+import { InlineAsyncState } from '@/components/ui/InlineAsyncState';
 
 type Notification = {
   id: string;
@@ -17,26 +19,30 @@ type Notification = {
 
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  const fetchNotifications = async () => {
-    try {
-      const res = await fetch('/api/notifications');
-      if (res.ok) {
-        const data = await res.json();
-        setNotifications(data);
-      }
-    } catch (error) {
-      console.error('Failed to fetch notifications', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { isLoading, error, retry, reload } = useAsyncResource<void>(
+    async (signal) => {
+      const res = await fetch('/api/notifications', { signal });
+      const payload = (await res.json().catch(() => null)) as Notification[] | { error?: string } | null;
 
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
+      if (!res.ok) {
+        const message = payload && !Array.isArray(payload) ? payload.error : null;
+        throw new Error(message || 'Failed to fetch notifications');
+      }
+
+      if (!Array.isArray(payload)) {
+        throw new Error('Unexpected notifications response shape.');
+      }
+
+      if (signal.aborted) return;
+      setNotifications(payload);
+    },
+    {
+      pageKey: 'dashboard-notifications',
+      timeoutMs: 12000,
+    }
+  );
 
   const markAsRead = async (id: string, link?: string) => {
     try {
@@ -44,28 +50,35 @@ export default function NotificationsPage() {
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
       );
-      
+
       if (link) {
         router.push(link);
       }
-    } catch (error) {
-      console.error('Failed to mark notification as read', error);
+    } catch (markError) {
+      console.error('Failed to mark notification as read', markError);
     }
   };
 
   const markAllAsRead = async () => {
-    // Optimistic update for now, ideally we'd have a bulk read endpoint
-    const unreadIds = notifications.filter(n => !n.is_read).map(n => n.id);
-    setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-    
-    // Fire off individual requests for now (quickest implementation)
-    // In production, you'd want a bulk endpoint
-    unreadIds.forEach(id => {
+    const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id);
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+
+    unreadIds.forEach((id) => {
       fetch(`/api/notifications/${id}/read`, { method: 'POST' }).catch(console.error);
     });
   };
 
-  if (loading) return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-slate-300" /></div>;
+  if (isLoading && notifications.length === 0) {
+    return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-slate-300" /></div>;
+  }
+
+  if (error && notifications.length === 0) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto">
+        <InlineAsyncState title="Could not load notifications" message={error} onRetry={retry} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
@@ -77,19 +90,36 @@ export default function NotificationsPage() {
             </Link>
             <h1 className="text-xl font-bold text-slate-900">Notifications</h1>
           </div>
-          {notifications.some(n => !n.is_read) && (
-            <button 
-              onClick={markAllAsRead}
-              className="text-sm font-medium text-primary hover:underline flex items-center gap-1"
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void reload();
+              }}
+              className="text-sm font-medium text-slate-600 hover:underline"
             >
-              <Check className="w-4 h-4" />
-              Mark all as read
+              Refresh
             </button>
-          )}
+            {notifications.some((n) => !n.is_read) && (
+              <button
+                onClick={markAllAsRead}
+                className="text-sm font-medium text-primary hover:underline flex items-center gap-1"
+              >
+                <Check className="w-4 h-4" />
+                Mark all as read
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-6 py-8">
+        {error ? (
+          <div className="mb-6">
+            <InlineAsyncState title="Could not refresh notifications" message={error} onRetry={retry} />
+          </div>
+        ) : null}
+
         <div className="space-y-3">
           {notifications.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-2xl border border-slate-200 border-dashed">

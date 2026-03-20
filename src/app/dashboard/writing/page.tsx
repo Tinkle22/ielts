@@ -1,10 +1,11 @@
-
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { PenTool, ChevronRight, ArrowLeft, PlusCircle, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useAsyncResource } from '@/hooks/useAsyncResource';
+import { InlineAsyncState } from '@/components/ui/InlineAsyncState';
 
 type WritingQuestion = {
   id: string;
@@ -15,44 +16,32 @@ type WritingQuestion = {
 export default function WritingPracticePage() {
   const router = useRouter();
   const [questions, setQuestions] = useState<WritingQuestion[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let cancelled = false;
-    const loadQuestions = async () => {
-      setLoading(true);
-      setLoadError(null);
-      try {
-        const res = await fetch('/api/questions?type=writing');
-        const data = await res.json();
-        if (cancelled) return;
-        if (!res.ok) {
-          setQuestions([]);
-          setLoadError(data.error || 'Failed to load questions');
-        } else {
-          setQuestions((data.items ?? []) as WritingQuestion[]);
-        }
-      } catch {
-        if (cancelled) return;
-        setQuestions([]);
-        setLoadError('Failed to load questions');
-      } finally {
-        if (!cancelled) setLoading(false);
+  const { isLoading, error, retry } = useAsyncResource<void>(
+    async (signal) => {
+      const res = await fetch('/api/questions?type=writing', { signal });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        items?: WritingQuestion[];
+      };
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load questions');
       }
-    };
 
-    loadQuestions();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+      if (signal.aborted) return;
+      setQuestions((data.items ?? []) as WritingQuestion[]);
+    },
+    {
+      pageKey: 'dashboard-writing-topics',
+      timeoutMs: 12000,
+    }
+  );
 
   const customIndex = questions.length;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">
-      {/* Header */}
       <header className="px-6 pt-12 pb-6 bg-white border-b border-slate-100 sticky top-0 z-40">
         <div className="max-w-4xl mx-auto flex items-center gap-4">
           <Link href="/dashboard" className="p-2 -ml-2 rounded-full hover:bg-slate-50 transition-colors">
@@ -64,8 +53,7 @@ export default function WritingPracticePage() {
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6 pt-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Custom Question Card */}
-          <button 
+          <button
             onClick={() => router.push(`/writing?q=${customIndex}`)}
             className="group relative overflow-hidden bg-white p-6 rounded-2xl border-2 border-dashed border-slate-300 hover:border-primary/50 transition-all text-left flex flex-col justify-center min-h-50"
           >
@@ -80,7 +68,7 @@ export default function WritingPracticePage() {
             </div>
           </button>
 
-          {loading ? (
+          {isLoading ? (
             <>
               {Array.from({ length: 6 }).map((_, index) => (
                 <div
@@ -113,16 +101,16 @@ export default function WritingPracticePage() {
                   <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 font-bold text-xs shrink-0 group-hover:bg-primary group-hover:text-white transition-colors">
                     {i + 1}
                   </div>
-                   <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
-                      <PenTool className="w-3 h-3" />
-                      <span>Task 2</span>
-                    </div>
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+                    <PenTool className="w-3 h-3" />
+                    <span>Task 2</span>
+                  </div>
                 </div>
-                
+
                 <p className="text-slate-700 font-medium leading-relaxed group-hover:text-slate-900 line-clamp-4 flex-1">
                   {q.prompt}
                 </p>
-                
+
                 <div className="mt-4 flex items-center justify-between text-primary text-sm font-semibold opacity-0 group-hover:opacity-100 transition-opacity">
                   <span>Start Practice</span>
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -131,11 +119,10 @@ export default function WritingPracticePage() {
             ))
           )}
         </div>
-        {loadError && (
-          <div className="text-sm text-red-500 px-2">
-            {loadError}
-          </div>
-        )}
+
+        {error ? (
+          <InlineAsyncState title="Could not load writing questions" message={error} onRetry={retry} />
+        ) : null}
       </main>
     </div>
   );

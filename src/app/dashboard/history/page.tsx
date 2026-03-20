@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { 
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area 
 } from 'recharts';
@@ -25,6 +25,8 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/context/AuthContext';
+import { useAsyncResource } from '@/hooks/useAsyncResource';
+import { InlineAsyncState } from '@/components/ui/InlineAsyncState';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 
@@ -204,12 +206,10 @@ const SkillBar = ({ label, score, prevScore }: { label: string, score: number, p
 );
 
 export default function HistoryPage() {
-  const { user, supabase } = useAuth();
+  const { user, supabase, loading: authLoading } = useAuth();
   const [timeRange, setTimeRange] = useState<TimeRange>('30d');
   const [skillFilter, setSkillFilter] = useState<SkillFilter>('all');
   const [chartMetric, setChartMetric] = useState<'avg' | 'speaking' | 'writing'>('avg');
-  
-  const [loading, setLoading] = useState(true);
   const [historyItems, setHistoryItems] = useState<HistoryItemType[]>([]);
   const [chartData, setChartData] = useState<ChartDataPoint[]>([]);
   const [stats, setStats] = useState({
@@ -222,166 +222,151 @@ export default function HistoryPage() {
     writingPrev: 0
   });
 
-  useEffect(() => {
+  const loadHistoryData = useCallback(async (signal: AbortSignal) => {
     if (!user) return;
 
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        // Fetch Speaking Submissions
-        const { data: speakingData, error: sError } = await supabase
-          .from('speaking_submissions')
-          .select('id, created_at, overall_band')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false });
-        
-        if (sError) throw sError;
+    const speakingResult = await supabase
+      .from('speaking_submissions')
+      .select('id, created_at, overall_band')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
 
-        // Fetch Writing Submissions
-        const { data: writingData, error: wError } = await supabase
-          .from('writing_submissions')
-          .select('id, created_at, overall_band')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false });
-          
-        if (wError) throw wError;
+    if (speakingResult.error) {
+      throw new Error(speakingResult.error.message || 'Failed to load speaking history');
+    }
 
-        // Process Data
-        const allItems: HistoryItemType[] = [];
+    const writingResult = await supabase
+      .from('writing_submissions')
+      .select('id, created_at, overall_band')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
 
-        // Helper to format date
-        const formatDate = (dateString: string) => {
-          const date = new Date(dateString);
-          return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' }).format(date);
-        };
+    if (writingResult.error) {
+      throw new Error(writingResult.error.message || 'Failed to load writing history');
+    }
 
-        // Process Speaking
-        speakingData?.forEach((item, index) => {
-          const prevScore = speakingData[index + 1]?.overall_band;
-          let status: HistoryItemType['status'] = 'stable';
-          if (prevScore) {
-            if (Number(item.overall_band) > Number(prevScore)) status = 'improved';
-            else if (Number(item.overall_band) < Number(prevScore)) status = 'needs_work';
-          }
+    const speakingData = speakingResult.data ?? [];
+    const writingData = writingResult.data ?? [];
 
-          allItems.push({
-            id: item.id,
-            type: 'Speaking',
-            subType: 'Practice', // Could be more specific if we had the data
-            date: formatDate(item.created_at),
-            timestamp: new Date(item.created_at),
-            score: item.overall_band,
-            status
-          });
-        });
+    const allItems: HistoryItemType[] = [];
 
-        // Process Writing
-        writingData?.forEach((item, index) => {
-          const prevScore = writingData[index + 1]?.overall_band;
-          let status: HistoryItemType['status'] = 'stable';
-          if (prevScore) {
-            if (item.overall_band > prevScore) status = 'improved';
-            else if (item.overall_band < prevScore) status = 'needs_work';
-          }
-
-          allItems.push({
-            id: item.id,
-            type: 'Writing',
-            subType: 'Practice',
-            date: formatDate(item.created_at),
-            timestamp: new Date(item.created_at),
-            score: item.overall_band,
-            status
-          });
-        });
-
-        // Sort by date desc
-        allItems.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
-        setHistoryItems(allItems);
-
-        // Calculate Stats
-        const totalTests = allItems.length;
-        const avgScore = totalTests > 0 
-          ? allItems.reduce((acc, curr) => acc + curr.score, 0) / totalTests 
-          : 0;
-
-        const sScores = speakingData?.map(s => Number(s.overall_band)) || [];
-        const wScores = writingData?.map(w => Number(w.overall_band)) || [];
-        
-        const sAvg = sScores.length > 0 ? sScores.reduce((a, b) => a + b, 0) / sScores.length : 0;
-        const wAvg = wScores.length > 0 ? wScores.reduce((a, b) => a + b, 0) / wScores.length : 0;
-
-        // Calculate trends (comparing last 5 vs previous 5, roughly)
-        // Or simpler: Current Avg vs Avg excluding last one? 
-        // Let's do: Avg of last 3 vs Avg of 3 before that
-        const getTrend = (scores: number[]) => {
-          if (scores.length < 2) return 0; // Not enough data
-          // Simple prev score for skill bar
-          return scores[1] || 0; 
-        };
-
-        setStats({
-          avgScore,
-          totalTests,
-          streak: 0, // Need a proper streak calc logic, skipping for now or assume 0
-          speakingAvg: sAvg,
-          writingAvg: wAvg,
-          speakingPrev: getTrend(sScores),
-          writingPrev: getTrend(wScores)
-        });
-
-        // Prepare Chart Data (Group by Day)
-        const dayMap = new Map<string, { speaking: number[], writing: number[], timestamp: number }>();
-        
-        allItems.forEach(item => {
-          const dayKey = item.timestamp.toLocaleDateString('en-US', { weekday: 'short' }); // Mon, Tue...
-          // Note: grouping by weekday name only works for a week. 
-          // For real history, we should use full date keys, but display simplified labels.
-          // Let's use ISO date string for grouping key to be correct.
-          const dateKey = item.timestamp.toISOString().split('T')[0];
-          const displayLabel = item.timestamp.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-          
-          if (!dayMap.has(dateKey)) {
-            dayMap.set(dateKey, { speaking: [], writing: [], timestamp: item.timestamp.getTime() });
-          }
-          const entry = dayMap.get(dateKey)!;
-          if (item.type === 'Speaking') entry.speaking.push(item.score);
-          else entry.writing.push(item.score);
-        });
-
-        const chartPoints: ChartDataPoint[] = Array.from(dayMap.entries()).map(([key, val]) => {
-          const sAvgDay = val.speaking.length ? val.speaking.reduce((a, b) => a + b, 0) / val.speaking.length : null;
-          const wAvgDay = val.writing.length ? val.writing.reduce((a, b) => a + b, 0) / val.writing.length : null;
-          
-          let dayAvg = null;
-          if (sAvgDay !== null && wAvgDay !== null) dayAvg = (sAvgDay + wAvgDay) / 2;
-          else if (sAvgDay !== null) dayAvg = sAvgDay;
-          else if (wAvgDay !== null) dayAvg = wAvgDay;
-
-          return {
-            date: new Date(val.timestamp).toLocaleDateString('en-US', { weekday: 'short' }), // Simplified for chart
-            fullDate: key,
-            speaking: sAvgDay,
-            writing: wAvgDay,
-            avg: dayAvg,
-            timestamp: val.timestamp
-          };
-        }).sort((a, b) => a.timestamp - b.timestamp); // Ascending for chart
-
-        // Limit chart to last 7 items for cleaner view if too many
-        // Or implement the time range filter properly.
-        // For now, let's take last 7 distinct days
-        setChartData(chartPoints.slice(-7));
-
-      } catch (err) {
-        console.error("Error loading history:", err);
-      } finally {
-        setLoading(false);
-      }
+    const formatDate = (dateString: string) => {
+      const date = new Date(dateString);
+      return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' }).format(date);
     };
 
-    fetchData();
-  }, [user, supabase]);
+    speakingData.forEach((item, index) => {
+      const prevScore = speakingData[index + 1]?.overall_band;
+      let status: HistoryItemType['status'] = 'stable';
+      if (prevScore) {
+        if (Number(item.overall_band) > Number(prevScore)) status = 'improved';
+        else if (Number(item.overall_band) < Number(prevScore)) status = 'needs_work';
+      }
+
+      allItems.push({
+        id: item.id,
+        type: 'Speaking',
+        subType: 'Practice',
+        date: formatDate(item.created_at),
+        timestamp: new Date(item.created_at),
+        score: item.overall_band,
+        status,
+      });
+    });
+
+    writingData.forEach((item, index) => {
+      const prevScore = writingData[index + 1]?.overall_band;
+      let status: HistoryItemType['status'] = 'stable';
+      if (prevScore) {
+        if (item.overall_band > prevScore) status = 'improved';
+        else if (item.overall_band < prevScore) status = 'needs_work';
+      }
+
+      allItems.push({
+        id: item.id,
+        type: 'Writing',
+        subType: 'Practice',
+        date: formatDate(item.created_at),
+        timestamp: new Date(item.created_at),
+        score: item.overall_band,
+        status,
+      });
+    });
+
+    allItems.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+
+    const totalTests = allItems.length;
+    const avgScore = totalTests > 0
+      ? allItems.reduce((acc, curr) => acc + curr.score, 0) / totalTests
+      : 0;
+
+    const sScores = speakingData.map((s) => Number(s.overall_band));
+    const wScores = writingData.map((w) => Number(w.overall_band));
+
+    const sAvg = sScores.length > 0 ? sScores.reduce((a, b) => a + b, 0) / sScores.length : 0;
+    const wAvg = wScores.length > 0 ? wScores.reduce((a, b) => a + b, 0) / wScores.length : 0;
+
+    const getTrend = (scores: number[]) => {
+      if (scores.length < 2) return 0;
+      return scores[1] || 0;
+    };
+
+    const dayMap = new Map<string, { speaking: number[]; writing: number[]; timestamp: number }>();
+
+    allItems.forEach((item) => {
+      const dateKey = item.timestamp.toISOString().split('T')[0];
+      if (!dayMap.has(dateKey)) {
+        dayMap.set(dateKey, { speaking: [], writing: [], timestamp: item.timestamp.getTime() });
+      }
+      const entry = dayMap.get(dateKey);
+      if (!entry) return;
+      if (item.type === 'Speaking') entry.speaking.push(item.score);
+      else entry.writing.push(item.score);
+    });
+
+    const chartPoints: ChartDataPoint[] = Array.from(dayMap.entries())
+      .map(([key, val]) => {
+        const sAvgDay = val.speaking.length ? val.speaking.reduce((a, b) => a + b, 0) / val.speaking.length : null;
+        const wAvgDay = val.writing.length ? val.writing.reduce((a, b) => a + b, 0) / val.writing.length : null;
+
+        let dayAvg = null;
+        if (sAvgDay !== null && wAvgDay !== null) dayAvg = (sAvgDay + wAvgDay) / 2;
+        else if (sAvgDay !== null) dayAvg = sAvgDay;
+        else if (wAvgDay !== null) dayAvg = wAvgDay;
+
+        return {
+          date: new Date(val.timestamp).toLocaleDateString('en-US', { weekday: 'short' }),
+          fullDate: key,
+          speaking: sAvgDay,
+          writing: wAvgDay,
+          avg: dayAvg,
+          timestamp: val.timestamp,
+        } as ChartDataPoint;
+      })
+      .sort((a, b) => a.timestamp - b.timestamp);
+
+    if (signal.aborted) return;
+
+    setHistoryItems(allItems);
+    setStats({
+      avgScore,
+      totalTests,
+      streak: 0,
+      speakingAvg: sAvg,
+      writingAvg: wAvg,
+      speakingPrev: getTrend(sScores),
+      writingPrev: getTrend(wScores),
+    });
+    setChartData(chartPoints.slice(-7));
+  }, [supabase, user]);
+
+  const { isLoading, error, retry } = useAsyncResource<void>(loadHistoryData, {
+    enabled: Boolean(user),
+    watch: [user?.id],
+    pageKey: 'dashboard-history',
+    timeoutMs: 12000,
+  });
+
 
   // Filter logic
   const filteredHistory = historyItems.filter(item => {
@@ -397,9 +382,33 @@ export default function HistoryPage() {
   //   );
   // }
 
+  if (authLoading || (isLoading && historyItems.length === 0)) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-6 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-6 max-w-4xl mx-auto">
+        <InlineAsyncState title="Sign in required" message="Please sign in to view your history." onRetry={retry} />
+      </div>
+    );
+  }
+
+  if (error && historyItems.length === 0) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-6 max-w-4xl mx-auto">
+        <InlineAsyncState title="Could not load history" message={error} onRetry={retry} />
+      </div>
+    );
+  }
+
   const isEmpty = historyItems.length === 0;
 
-  if (!loading && isEmpty) {
+  if (!isLoading && !error && isEmpty) {
     return (
       <div className="min-h-screen bg-slate-50 p-6 flex flex-col items-center justify-center text-center">
         <div className="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center text-blue-500 mb-6">
@@ -424,6 +433,9 @@ export default function HistoryPage() {
   return (
     <div className="min-h-screen bg-slate-50/50 pb-20">
       <div className="max-w-5xl mx-auto p-4 md:p-6 space-y-6">
+        {error ? (
+          <InlineAsyncState title="Could not refresh history" message={error} onRetry={retry} />
+        ) : null}
         
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

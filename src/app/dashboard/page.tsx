@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { 
   Mic, 
@@ -17,12 +17,15 @@ import {
   Target,
   LogOut,
   LineChart,
-  Sparkles
+  Sparkles,
+  Loader2
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { NotificationBell } from '@/components/NotificationBell';
+import { useAsyncResource } from '@/hooks/useAsyncResource';
+import { InlineAsyncState } from '@/components/ui/InlineAsyncState';
 import { SPEAKING_TIPS } from '@/lib/speakingTipsData';
 
 // --- Helpers ---
@@ -218,17 +221,14 @@ const DailyTipCard = () => {
 // --- Main Page ---
 
 export default function DashboardPage() {
-  const { user, profile, signOut, supabase } = useAuth();
+  const { user, profile, signOut, supabase, loading: authLoading } = useAuth();
   const router = useRouter();
-  const pathname = usePathname();
   const displayName = (profile as any)?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Scholar';
   
   const handleLogout = async () => {
     await signOut();
     router.push('/login');
   };
-
-  const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
     overallBand: "0.0",
     speakingBand: "0.0",
@@ -247,104 +247,120 @@ export default function DashboardPage() {
     insights: [] as string[]
   });
 
-  useEffect(() => {
+  const loadDashboardStats = useCallback(async (signal: AbortSignal) => {
     if (!user) return;
 
-    const fetchData = async () => {
-      setLoading(true);
-      console.log("Fetching dashboard data for user:", user.id);
-      try {
-        // Fetch Speaking
-        const { data: speakingData } = await supabase
-          .from('speaking_submissions')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(5);
+    console.log("Fetching dashboard data for user:", user.id);
 
-        // Fetch Writing
-        const { data: writingData } = await supabase
-          .from('writing_submissions')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(5);
+    const speakingResult = await supabase
+      .from('speaking_submissions')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(5);
 
-        const sData = speakingData || [];
-        const wData = writingData || [];
-        
-        // Last Practice
-        let lastDate = null;
-        if (sData.length > 0 && wData.length > 0) {
-            lastDate = new Date(sData[0].created_at) > new Date(wData[0].created_at) ? sData[0].created_at : wData[0].created_at;
-        } else if (sData.length > 0) {
-            lastDate = sData[0].created_at;
-        } else if (wData.length > 0) {
-            lastDate = wData[0].created_at;
-        }
+    if (speakingResult.error) {
+      throw new Error(speakingResult.error.message || 'Failed to load speaking data');
+    }
 
-        // Averages
-        const avgSpeaking = sData.length > 0 
-            ? sData.reduce((acc, curr) => acc + Number(curr.overall_band), 0) / sData.length 
-            : 0;
-        const avgWriting = wData.length > 0 
-            ? wData.reduce((acc, curr) => acc + Number(curr.overall_band), 0) / wData.length 
-            : 0;
-            
-        let overall = 0;
-        if (avgSpeaking > 0 && avgWriting > 0) overall = (avgSpeaking + avgWriting) / 2;
-        else if (avgSpeaking > 0) overall = avgSpeaking;
-        else if (avgWriting > 0) overall = avgWriting;
+    const writingResult = await supabase
+      .from('writing_submissions')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(5);
 
-        // Metrics from LATEST submission
-        const latestSpeaking = sData[0];
-        const latestWriting = wData[0];
+    if (writingResult.error) {
+      throw new Error(writingResult.error.message || 'Failed to load writing data');
+    }
 
-        // Insights
-        let insights: string[] = [];
-        const latestSub = (latestSpeaking && latestWriting) 
-            ? (new Date(latestSpeaking.created_at) > new Date(latestWriting.created_at) ? latestSpeaking : latestWriting)
-            : (latestSpeaking || latestWriting);
-            
-        if (latestSub && latestSub.feedback && Array.isArray(latestSub.feedback.improvements)) {
-             insights = latestSub.feedback.improvements.slice(0, 2);
-        }
+    const sData = speakingResult.data || [];
+    const wData = writingResult.data || [];
 
-        setStats({
-            overallBand: overall > 0 ? overall.toFixed(1) : "0.0",
-            speakingBand: avgSpeaking > 0 ? avgSpeaking.toFixed(1) : "0.0",
-            writingBand: avgWriting > 0 ? avgWriting.toFixed(1) : "0.0",
-            lastPractice: lastDate,
-            speakingMetrics: latestSpeaking ? [
-                { label: 'Fluency', value: String(latestSpeaking.fluency || '-'), status: getStatus(latestSpeaking.fluency) },
-                { label: 'Pronunciation', value: String(latestSpeaking.pronunciation || '-'), status: getStatus(latestSpeaking.pronunciation) },
-                { label: 'Vocabulary', value: String(latestSpeaking.vocabulary || '-'), status: getStatus(latestSpeaking.vocabulary) },
-            ] : [
-                { label: 'Fluency', value: '-', status: 'average' },
-                { label: 'Pronunciation', value: '-', status: 'average' },
-                { label: 'Vocabulary', value: '-', status: 'average' },
-            ],
-            writingMetrics: latestWriting ? [
-                { label: 'Task Response', value: String(latestWriting.task_response || '-'), status: getStatus(latestWriting.task_response) },
-                { label: 'Grammar', value: String(latestWriting.grammar_accuracy || '-'), status: getStatus(latestWriting.grammar_accuracy) },
-                { label: 'Coherence', value: String(latestWriting.coherence_cohesion || '-'), status: getStatus(latestWriting.coherence_cohesion) },
-            ] : [
-                { label: 'Task Response', value: '-', status: 'average' },
-                { label: 'Grammar', value: '-', status: 'average' },
-                { label: 'Coherence', value: '-', status: 'average' },
-            ],
-            insights
-        } as any);
+    let lastDate = null;
+    if (sData.length > 0 && wData.length > 0) {
+      lastDate = new Date(sData[0].created_at) > new Date(wData[0].created_at) ? sData[0].created_at : wData[0].created_at;
+    } else if (sData.length > 0) {
+      lastDate = sData[0].created_at;
+    } else if (wData.length > 0) {
+      lastDate = wData[0].created_at;
+    }
 
-      } catch (e) {
-        console.error("Error fetching dashboard data", e);
-      } finally {
-        setLoading(false);
-      }
-    };
+    const avgSpeaking = sData.length > 0
+      ? sData.reduce((acc, curr) => acc + Number(curr.overall_band), 0) / sData.length
+      : 0;
+    const avgWriting = wData.length > 0
+      ? wData.reduce((acc, curr) => acc + Number(curr.overall_band), 0) / wData.length
+      : 0;
 
-    fetchData();
-  }, [user, supabase, pathname]);
+    let overall = 0;
+    if (avgSpeaking > 0 && avgWriting > 0) overall = (avgSpeaking + avgWriting) / 2;
+    else if (avgSpeaking > 0) overall = avgSpeaking;
+    else if (avgWriting > 0) overall = avgWriting;
+
+    const latestSpeaking = sData[0];
+    const latestWriting = wData[0];
+
+    let insights: string[] = [];
+    const latestSub = (latestSpeaking && latestWriting)
+      ? (new Date(latestSpeaking.created_at) > new Date(latestWriting.created_at) ? latestSpeaking : latestWriting)
+      : (latestSpeaking || latestWriting);
+
+    if (latestSub && latestSub.feedback && Array.isArray(latestSub.feedback.improvements)) {
+      insights = latestSub.feedback.improvements.slice(0, 2);
+    }
+
+    if (signal.aborted) return;
+
+    setStats({
+      overallBand: overall > 0 ? overall.toFixed(1) : "0.0",
+      speakingBand: avgSpeaking > 0 ? avgSpeaking.toFixed(1) : "0.0",
+      writingBand: avgWriting > 0 ? avgWriting.toFixed(1) : "0.0",
+      lastPractice: lastDate,
+      speakingMetrics: latestSpeaking ? [
+        { label: 'Fluency', value: String(latestSpeaking.fluency || '-'), status: getStatus(latestSpeaking.fluency) },
+        { label: 'Pronunciation', value: String(latestSpeaking.pronunciation || '-'), status: getStatus(latestSpeaking.pronunciation) },
+        { label: 'Vocabulary', value: String(latestSpeaking.vocabulary || '-'), status: getStatus(latestSpeaking.vocabulary) },
+      ] : [
+        { label: 'Fluency', value: '-', status: 'average' },
+        { label: 'Pronunciation', value: '-', status: 'average' },
+        { label: 'Vocabulary', value: '-', status: 'average' },
+      ],
+      writingMetrics: latestWriting ? [
+        { label: 'Task Response', value: String(latestWriting.task_response || '-'), status: getStatus(latestWriting.task_response) },
+        { label: 'Grammar', value: String(latestWriting.grammar_accuracy || '-'), status: getStatus(latestWriting.grammar_accuracy) },
+        { label: 'Coherence', value: String(latestWriting.coherence_cohesion || '-'), status: getStatus(latestWriting.coherence_cohesion) },
+      ] : [
+        { label: 'Task Response', value: '-', status: 'average' },
+        { label: 'Grammar', value: '-', status: 'average' },
+        { label: 'Coherence', value: '-', status: 'average' },
+      ],
+      insights
+    } as any);
+  }, [supabase, user]);
+
+  const { error, retry } = useAsyncResource<void>(loadDashboardStats, {
+    enabled: Boolean(user),
+    watch: [user?.id],
+    pageKey: 'dashboard-home',
+    timeoutMs: 12000,
+  });
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-slate-300" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-6 max-w-4xl mx-auto">
+        <InlineAsyncState title="Sign in required" message="Please sign in to view your dashboard." onRetry={retry} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">
@@ -386,6 +402,9 @@ export default function DashboardPage() {
       </header>
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6 pt-6">
+        {error ? (
+          <InlineAsyncState title="Could not refresh dashboard metrics" message={error} onRetry={retry} />
+        ) : null}
         
         {/* 2. Hero Progress */}
         <section className="bg-white rounded-4xl p-8 shadow-sm border border-slate-100 flex flex-col md:flex-row items-center justify-between gap-8 relative overflow-hidden">
