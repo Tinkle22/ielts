@@ -125,7 +125,6 @@ export default function Home() {
         body: JSON.stringify({
           action: 'create',
           plan: selectedPlan,
-          amount: plan?.price ?? 5,
           currency,
           customer: {
             firstName: customerFirstName.trim(),
@@ -146,12 +145,8 @@ export default function Home() {
         data?: { paymentUrl?: string }
         error?: string
         result?: string
-        debug?: Record<string, unknown>
       };
       if (!res.ok) {
-        if (payload?.debug) {
-          console.error('Payment initiation debug:', payload.debug);
-        }
         const errorMessage = payload?.error ?? 'Payment initiation failed.'
         const codeSuffix = payload?.result ? ` (${payload.result})` : ''
         throw new Error(`${errorMessage}${codeSuffix}`);
