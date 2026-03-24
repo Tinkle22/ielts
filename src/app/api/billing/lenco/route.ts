@@ -235,16 +235,19 @@ export async function POST(request: Request) {
       const explanation = extractXmlTag(verifyText, 'ResultExplanation')
       const status = extractXmlTag(verifyText, 'TransactionStatus')
       const normalizedStatus = status?.trim().toUpperCase() ?? ''
-      const isPaidStatus = PAYMENT_CONFIRMED_STATUSES.has(normalizedStatus)
       const transactionAmount = extractXmlTag(verifyText, 'TransactionAmount')
       const transactionCurrency = extractXmlTag(verifyText, 'TransactionCurrency')
 
-      if (!verifyResponse.ok || !result || result !== '000') {
+      if (!verifyResponse.ok || !result) {
         return NextResponse.json(
           { error: sanitizeErrorMessage(explanation, 'Verification failed.') },
           { status: 400 }
         )
       }
+
+      // DPO's authoritative paid signal is Result === '000'.
+      // TransactionStatus is not always populated in sandbox / certain transaction types.
+      const isPaidStatus = result === '000' || PAYMENT_CONFIRMED_STATUSES.has(normalizedStatus)
 
       if (isPaidStatus) {
         const { data: subData, error: subscriptionLookupError } = await supabase
