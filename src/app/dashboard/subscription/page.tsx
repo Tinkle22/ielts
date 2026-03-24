@@ -214,7 +214,9 @@ function SubscriptionContent() {
           type: 'success',
           text: `Cancellation confirmed. You keep full access until ${dateStr}. No further charges will be made.`,
         });
-        await reload();
+        setTimeout(() => {
+          window.location.reload();
+        }, 1500);
       }
     } catch {
       setVerifyMessage({ type: 'error', text: 'An error occurred. Please try again.' });

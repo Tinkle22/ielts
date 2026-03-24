@@ -84,57 +84,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // ── Bootstrap: one-time init + real-time auth listener ───────────────────
   useEffect(() => {
-    // We use a flag to ensure we only call setLoading(false) once — on the very
-    // first resolution (whether it comes from getSession or the INITIAL_SESSION
-    // event from the listener).
-    let initialResolutionDone = false;
+    let mounted = true;
 
-    const markResolved = () => {
-      if (!initialResolutionDone) {
-        initialResolutionDone = true;
-        if (isMountedRef.current) setLoading(false);
+    const initAuth = async () => {
+      try {
+        const { data: { session: currentSession } } = await supabase.auth.getSession();
+        if (!mounted) return;
+        setSession(currentSession ?? null);
+        setUser(currentSession?.user ?? null);
+        if (currentSession?.user) {
+          await fetchProfile(currentSession.user.id);
+        } else {
+          setProfile(null);
+        }
+      } catch (err) {
+        console.error('[Auth] Error getting session config', err);
+      } finally {
+        if (mounted) setLoading(false);
       }
     };
 
-    // Subscribe to auth state changes FIRST so we don't miss any events that
-    // fire before getSession resolves.
-    //
-    // Supabase fires INITIAL_SESSION synchronously on subscribe with the cached
-    // session, so in most cases onAuthStateChange handles the bootstrap and
-    // getSession() below becomes a no-op safety net.
+    initAuth();
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, newSession) => {
-        if (!isMountedRef.current) return;
+        if (event === 'INITIAL_SESSION') return; // handled by explicitly calling getSession
+        if (!mounted) return;
 
-        // Update auth state synchronously
         setSession(newSession ?? null);
         setUser(newSession?.user ?? null);
-
         if (newSession?.user) {
-          // Fetch profile and WAIT for it before marking load done
           await fetchProfile(newSession.user.id);
         } else {
           setProfile(null);
         }
-
-        // Mark loading resolved after profile is settled
-        markResolved();
       }
     );
 
-    // Safety net: if onAuthStateChange somehow doesn't fire (e.g. no stored
-    // session and no INITIAL_SESSION event), getSession ensures we still
-    // unblock the loading state.
-    const safetyTimeout = setTimeout(() => {
-      if (!isMountedRef.current) return;
-      if (!initialResolutionDone) {
-        console.warn('[Auth] Safety timeout fired — forcing loading=false');
-        markResolved();
-      }
-    }, 5000); // 5 s max hang time
-
     return () => {
-      clearTimeout(safetyTimeout);
+      mounted = false;
       subscription.unsubscribe();
     };
   }, [supabase, fetchProfile]);
