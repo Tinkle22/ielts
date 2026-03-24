@@ -85,44 +85,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // ── Bootstrap: one-time init + real-time auth listener ───────────────────
   useEffect(() => {
     let mounted = true;
+    let initialResolutionDone = false;
 
-    const initAuth = async () => {
-      try {
-        const { data: { session: currentSession } } = await supabase.auth.getSession();
+    const resolveLoading = () => {
+      if (!initialResolutionDone) {
+        initialResolutionDone = true;
+        if (mounted) setLoading(false);
+      }
+    };
+
+    // 1. Unblock loading unconditionally after 4 seconds to prevent endless spinners
+    const fallbackTimer = setTimeout(() => {
+      if (mounted && !initialResolutionDone) {
+        console.warn('[Auth] Session fetch timeout - forcing load state to false');
+        resolveLoading();
+      }
+    }, 4000);
+
+    // 2. Setup auth state listener (fires synchronously with cached session)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, newSession) => {
         if (!mounted) return;
-        setSession(currentSession ?? null);
-        setUser(currentSession?.user ?? null);
-        if (currentSession?.user) {
-          await fetchProfile(currentSession.user.id);
+
+        setSession(newSession ?? null);
+        setUser(newSession?.user ?? null);
+        
+        if (newSession?.user) {
+          // Do not await fetchProfile here to prevent blocking the UI
+          fetchProfile(newSession.user.id).finally(() => {
+            resolveLoading();
+          });
         } else {
           setProfile(null);
+          resolveLoading();
+        }
+      }
+    );
+
+    // 3. Fallback manual session fetch for strict-mode environments
+    const initAuth = async () => {
+      try {
+        const { data: { session: currentSession }, error } = await supabase.auth.getSession();
+        if (!mounted) return;
+        
+        if (error) {
+          console.warn('[Auth] Error getting session config', error);
+        }
+        
+        if (!initialResolutionDone) {
+          setSession(currentSession ?? null);
+          setUser(currentSession?.user ?? null);
+          if (currentSession?.user) {
+            fetchProfile(currentSession.user.id).finally(() => {
+              resolveLoading();
+            });
+          } else {
+            setProfile(null);
+            resolveLoading();
+          }
         }
       } catch (err) {
-        console.error('[Auth] Error getting session config', err);
-      } finally {
-        if (mounted) setLoading(false);
+        console.error('[Auth] Unexpected error getting session:', err);
+        resolveLoading();
       }
     };
 
     initAuth();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, newSession) => {
-        if (event === 'INITIAL_SESSION') return; // handled by explicitly calling getSession
-        if (!mounted) return;
-
-        setSession(newSession ?? null);
-        setUser(newSession?.user ?? null);
-        if (newSession?.user) {
-          await fetchProfile(newSession.user.id);
-        } else {
-          setProfile(null);
-        }
-      }
-    );
-
     return () => {
       mounted = false;
+      clearTimeout(fallbackTimer);
       subscription.unsubscribe();
     };
   }, [supabase, fetchProfile]);
