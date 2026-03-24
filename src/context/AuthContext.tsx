@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { User, Session, SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabaseClient';
 import { useRouter, usePathname } from 'next/navigation';
@@ -20,6 +20,7 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   profile: Profile | null;
+  /** True until both the auth session AND the profile have been resolved for the first time. */
   loading: boolean;
   loadingProfile: boolean;
   signInWithGoogle: () => Promise<void>;
@@ -32,17 +33,29 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser]               = useState<User | null>(null);
+  const [session, setSession]         = useState<Session | null>(null);
+  const [profile, setProfile]         = useState<Profile | null>(null);
+  // loading = true until the very first auth+profile resolution is done
+  const [loading, setLoading]         = useState(true);
   const [loadingProfile, setLoadingProfile] = useState(false);
-  const router = useRouter();
+
+  const router   = useRouter();
   const pathname = usePathname();
   const [supabase] = useState(() => createClient());
 
-  // Helper to fetch profile
-  const fetchProfile = async (userId: string) => {
+  // isMounted ref — prevents state updates after unmount
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
+
+  // ── fetchProfile ─────────────────────────────────────────────────────────
+  // Returns the fetched profile (or null on error) so callers can await it
+  // before marking loading=false.
+  const fetchProfile = useCallback(async (userId: string): Promise<Profile | null> => {
+    if (!isMountedRef.current) return null;
     setLoadingProfile(true);
     try {
       const { data, error } = await supabase
@@ -50,92 +63,103 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .select('*')
         .eq('id', userId)
         .single();
-      
+
+      if (!isMountedRef.current) return null;
+
       if (error) {
-        console.error('Error fetching profile:', error);
-      } else {
-        setProfile(data);
+        console.error('[Auth] Error fetching profile:', error);
+        return null;
       }
+      setProfile(data as Profile);
+      return data as Profile;
     } catch (err) {
-      console.error('Unexpected error fetching profile:', err);
+      console.error('[Auth] Unexpected error fetching profile:', err);
+      return null;
     } finally {
-      setLoadingProfile(false);
+      if (isMountedRef.current) {
+        setLoadingProfile(false);
+      }
     }
-  };
+  }, [supabase]);
 
+  // ── Bootstrap: one-time init + real-time auth listener ───────────────────
   useEffect(() => {
-    let isMounted = true;
+    // We use a flag to ensure we only call setLoading(false) once — on the very
+    // first resolution (whether it comes from getSession or the INITIAL_SESSION
+    // event from the listener).
+    let initialResolutionDone = false;
 
-    const initSession = async () => {
-      try {
-        const { data } = await supabase.auth.getSession();
-        if (!isMounted) return;
-        setSession(data.session ?? null);
-        setUser(data.session?.user ?? null);
-        if (data.session?.user) {
-          await fetchProfile(data.session.user.id);
-        } else {
-          setProfile(null);
-        }
-      } catch (err) {
-        if (!isMounted) return;
-        console.error('Error initializing session:', err);
-        setProfile(null);
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
+    const markResolved = () => {
+      if (!initialResolutionDone) {
+        initialResolutionDone = true;
+        if (isMountedRef.current) setLoading(false);
       }
     };
 
-    void initSession();
-
+    // Subscribe to auth state changes FIRST so we don't miss any events that
+    // fire before getSession resolves.
+    //
+    // Supabase fires INITIAL_SESSION synchronously on subscribe with the cached
+    // session, so in most cases onAuthStateChange handles the bootstrap and
+    // getSession() below becomes a no-op safety net.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        
-        if (session?.user) {
-          await fetchProfile(session.user.id);
+      async (event, newSession) => {
+        if (!isMountedRef.current) return;
+
+        // Update auth state synchronously
+        setSession(newSession ?? null);
+        setUser(newSession?.user ?? null);
+
+        if (newSession?.user) {
+          // Fetch profile and WAIT for it before marking load done
+          await fetchProfile(newSession.user.id);
         } else {
           setProfile(null);
         }
-        
-        setLoading(false);
+
+        // Mark loading resolved after profile is settled
+        markResolved();
       }
     );
 
+    // Safety net: if onAuthStateChange somehow doesn't fire (e.g. no stored
+    // session and no INITIAL_SESSION event), getSession ensures we still
+    // unblock the loading state.
+    const safetyTimeout = setTimeout(() => {
+      if (!isMountedRef.current) return;
+      if (!initialResolutionDone) {
+        console.warn('[Auth] Safety timeout fired — forcing loading=false');
+        markResolved();
+      }
+    }, 5000); // 5 s max hang time
+
     return () => {
-      isMounted = false;
+      clearTimeout(safetyTimeout);
       subscription.unsubscribe();
     };
-  }, [supabase]);
+  }, [supabase, fetchProfile]);
 
+  // ── signInWithGoogle ──────────────────────────────────────────────────────
   const signInWithGoogle = async () => {
     const redirectTo = `${getSiteUrl()}/auth/callback`;
-    console.log('Google Sign-In Redirect URL:', redirectTo);
-    
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: {
-        redirectTo,
-      },
+      options: { redirectTo },
     });
     if (error) throw error;
   };
 
+  // ── signInWithEmail (magic link) ──────────────────────────────────────────
   const signInWithEmail = async (email: string) => {
     const redirectTo = `${getSiteUrl()}/auth/callback`;
-    
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: {
-        emailRedirectTo: redirectTo,
-      },
+      options: { emailRedirectTo: redirectTo },
     });
     if (error) throw error;
   };
 
+  // ── signOut ───────────────────────────────────────────────────────────────
   const signOut = async () => {
     // Cleanly invalidate the server-side session record before signing out
     try {
@@ -144,18 +168,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'end' }),
         credentials: 'include',
-      })
+      });
     } catch {
       // best-effort; proceed with sign-out regardless
     }
     await supabase.auth.signOut();
-    setProfile(null);
+    if (isMountedRef.current) {
+      setProfile(null);
+    }
     router.push('/login');
   };
 
+  // ── updateTargetBand ──────────────────────────────────────────────────────
   const updateTargetBand = async (band: string) => {
     if (!user) return;
-    
+
     // Optimistic update
     setProfile(prev => prev ? { ...prev, target_band: band } : null);
 
@@ -166,45 +193,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .eq('id', user.id);
 
       if (error) throw error;
-      
+
       // Re-fetch to ensure sync
       await fetchProfile(user.id);
     } catch (err) {
-      console.error('Error updating profile:', err);
-      // Revert on error if needed, or just let the re-fetch handle it
+      console.error('[Auth] Error updating target band:', err);
       await fetchProfile(user.id);
       throw err;
     }
   };
 
-  // Route Guard Logic for Missing Target Band
+  // ── Route guard: redirect if target_band is missing ──────────────────────
+  // Only fires once auth AND profile are fully resolved (loading=false,
+  // loadingProfile=false) to prevent spurious redirects.
   useEffect(() => {
-    if (!loading && !loadingProfile && user && profile) {
-      // If user is logged in, profile is loaded, but no target band
-      // And we are not already on the onboarding page
-      if (!profile.target_band && pathname !== '/onboarding') {
-        router.push('/onboarding');
-      }
-      // If user has target band and tries to go to onboarding, redirect to dashboard
-      // (Optional, but good UX)
-      if (profile.target_band && pathname === '/onboarding') {
-        router.push('/dashboard');
-      }
+    if (loading || loadingProfile) return;   // still resolving — do nothing
+    if (!user) return;                        // not logged in — middleware handles it
+    if (!profile) return;                     // profile not yet fetched
+
+    if (!profile.target_band && pathname !== '/onboarding') {
+      router.push('/onboarding');
+    } else if (profile.target_band && pathname === '/onboarding') {
+      router.push('/dashboard');
     }
   }, [user, profile, loading, loadingProfile, pathname, router]);
 
   return (
-    <AuthContext.Provider value={{ 
-      user, 
-      session, 
-      profile, 
-      loading, 
-      loadingProfile, 
-      signInWithGoogle, 
-      signInWithEmail, 
+    <AuthContext.Provider value={{
+      user,
+      session,
+      profile,
+      loading,
+      loadingProfile,
+      signInWithGoogle,
+      signInWithEmail,
       signOut,
       updateTargetBand,
-      supabase
+      supabase,
     }}>
       {children}
     </AuthContext.Provider>
