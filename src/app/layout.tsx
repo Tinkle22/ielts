@@ -19,6 +19,7 @@ export const metadata: Metadata = {
 
 import { AuthProvider } from "@/context/AuthContext";
 import { TopBarLoader } from "@/components/TopBarLoader";
+import { SessionGuardProvider } from "@/components/SessionGuardProvider";
 
 export default function RootLayout({
   children,
@@ -32,7 +33,9 @@ export default function RootLayout({
       >
         <TopBarLoader scope="non-dashboard" />
         <AuthProvider>
-          {children}
+          <SessionGuardProvider>
+            {children}
+          </SessionGuardProvider>
         </AuthProvider>
       </body>
     </html>

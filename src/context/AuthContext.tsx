@@ -137,6 +137,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    // Cleanly invalidate the server-side session record before signing out
+    try {
+      await fetch('/api/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'end' }),
+        credentials: 'include',
+      })
+    } catch {
+      // best-effort; proceed with sign-out regardless
+    }
     await supabase.auth.signOut();
     setProfile(null);
     router.push('/login');

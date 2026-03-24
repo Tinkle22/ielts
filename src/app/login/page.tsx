@@ -3,14 +3,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Mail, Loader2, ArrowRight } from 'lucide-react';
+import { Mail, Loader2, ArrowRight, ShieldAlert } from 'lucide-react';
 import { CtaButton } from '@/components/ui/CtaButton';
 
-export default function LoginPage() {
+function LoginForm() {
+  const searchParams = useSearchParams();
+  const wasEvicted = searchParams.get('evicted') === '1';
   const { signInWithGoogle, supabase } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -61,6 +63,16 @@ export default function LoginPage() {
           <h1 className="text-3xl font-bold text-slate-900">Welcome back</h1>
           <p className="mt-2 text-slate-500">Sign in to continue your band improvement journey</p>
         </div>
+
+        {wasEvicted && (
+          <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-800 text-sm">
+            <ShieldAlert className="w-5 h-5 mt-0.5 flex-shrink-0 text-amber-600" />
+            <div>
+              <p className="font-semibold">You were signed out automatically.</p>
+              <p className="mt-0.5 text-amber-700">Your account was accessed from another location. For your security, only one active session is allowed at a time. Please sign in again.</p>
+            </div>
+          </div>
+        )}
 
         <div className="space-y-4">
           <button
@@ -155,5 +167,13 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }
