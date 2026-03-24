@@ -394,32 +394,7 @@ export async function POST(request: Request) {
     }
 
     const amount = PLAN_PRICING[plan]
-    const customer = body.customer ?? {}
-
-    const firstName = toTrimmedString(customer.firstName)
-    const lastName = toTrimmedString(customer.lastName)
-    const email = toTrimmedString(customer.email).toLowerCase()
-    const phone = normalizePhone(toTrimmedString(customer.phone))
-    const address = toTrimmedString(customer.address)
-    const city = toTrimmedString(customer.city)
-    const postalCode = toTrimmedString(customer.postalCode)
-    const country = toTrimmedString(customer.country).toUpperCase()
-
-    if (!firstName || !lastName || !email || !phone) {
-      return NextResponse.json({ error: 'Customer details are required.' }, { status: 400 })
-    }
-    if (!isValidEmail(email)) {
-      return NextResponse.json({ error: 'A valid customer email is required.' }, { status: 400 })
-    }
-    if (phone.length < 7 || phone.length > 15) {
-      return NextResponse.json({ error: 'A valid customer phone number is required.' }, { status: 400 })
-    }
-    if (!address || !city || !postalCode || !country) {
-      return NextResponse.json({ error: 'Customer address details are required.' }, { status: 400 })
-    }
-    if (!/^[A-Z]{2}$/.test(country)) {
-      return NextResponse.json({ error: 'Country code must be 2 letters.' }, { status: 400 })
-    }
+    const email = user.email || ''
 
     const redirectUrl = buildSafeCallbackUrl(body.redirectUrl, config.callbackBaseUrl, '/dashboard/subscription')
     const backUrl = buildSafeCallbackUrl(body.backUrl, config.callbackBaseUrl, '/#pricing')

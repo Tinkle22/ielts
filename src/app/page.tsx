@@ -29,19 +29,8 @@ export default function Home() {
   const { user, loading } = useAuth();
   const [currentPlanId, setCurrentPlanId] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<'free' | 'standard' | 'premium' | 'oneoff'>('free');
-  const [currency, setCurrency] = useState<'USD' | 'ZMW'>('USD');
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
-  const [paymentOpen, setPaymentOpen] = useState(false);
-  const [customerEmail, setCustomerEmail] = useState('');
-  const [customerFirstName, setCustomerFirstName] = useState('');
-  const [customerLastName, setCustomerLastName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerAddress, setCustomerAddress] = useState('');
-  const [customerCity, setCustomerCity] = useState('');
-  const [customerState, setCustomerState] = useState('');
-  const [customerPostalCode, setCustomerPostalCode] = useState('');
-  const [customerCountry, setCustomerCountry] = useState('ZM');
 
   // Fetch current active subscription to highlight on pricing grid
   useEffect(() => {
@@ -111,36 +100,16 @@ export default function Home() {
     setSelectedPlan(planId);
     
     if (planId === 'free') {
-      startDpoCheckout(); // Will handle free logic internally
-      return;
-    }
-
-    setPaymentOpen(true);
-    setCheckoutMessage(null);
-  };
-
-  const startDpoCheckout = async () => {
-    if (!user) return;
-    if (selectedPlan === 'free') {
       window.location.href = '/dashboard';
       return;
     }
-    if (!customerEmail.trim()) {
-      setCheckoutMessage('Please enter a valid email address.');
-      return;
-    }
-    if (!customerFirstName.trim() || !customerLastName.trim()) {
-      setCheckoutMessage('Please enter your full name.');
-      return;
-    }
-    if (!customerPhone.trim()) {
-      setCheckoutMessage('Please enter a valid phone number.');
-      return;
-    }
-    if (!customerAddress.trim() || !customerCity.trim() || !customerPostalCode.trim() || !customerCountry.trim()) {
-      setCheckoutMessage('Please complete the billing address.');
-      return;
-    }
+
+    startDpoCheckout(planId);
+  };
+
+  const startDpoCheckout = async (planId: 'standard' | 'premium' | 'oneoff') => {
+    if (!user) return;
+    
     setCheckoutLoading(true);
     setCheckoutMessage(null);
     try {
@@ -149,19 +118,8 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'create',
-          plan: selectedPlan,
-          currency,
-          customer: {
-            firstName: customerFirstName.trim(),
-            lastName: customerLastName.trim(),
-            email: customerEmail.trim(),
-            phone: customerPhone.trim(),
-            address: customerAddress.trim(),
-            city: customerCity.trim(),
-            state: customerState.trim(),
-            postalCode: customerPostalCode.trim(),
-            country: customerCountry.trim(),
-          },
+          plan: planId,
+          currency: 'USD',
           redirectUrl: `${window.location.origin}/dashboard/subscription`,
           backUrl: `${window.location.origin}/#pricing`,
         }),
@@ -188,22 +146,6 @@ export default function Home() {
     } finally {
       setCheckoutLoading(false);
     }
-  };
-
-  const handleOpenPayment = () => {
-    if (selectedPlan === 'free') {
-      setCheckoutMessage('Free plan selected. Continue in your dashboard to start practicing.');
-      if (user) window.location.href = '/dashboard';
-      return;
-    }
-    if (user?.email && !customerEmail) {
-      setCustomerEmail(user.email);
-    }
-    if (!customerCountry) {
-      setCustomerCountry('ZM');
-    }
-    setCheckoutMessage(null);
-    setPaymentOpen(true);
   };
 
   return (
@@ -567,145 +509,7 @@ export default function Home() {
           </div>
         </section>
 
-        {paymentOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 py-6 overflow-y-auto backdrop-blur-sm">
-            <div className="w-full max-w-2xl bg-white rounded-3xl p-6 md:p-8 shadow-xl max-h-[90vh] overflow-y-auto relative">
-              <button
-                onClick={() => setPaymentOpen(false)}
-                className="absolute top-6 right-6 p-2 rounded-full hover:bg-slate-50 text-slate-400 hover:text-slate-600 transition"
-              >
-                <span className="sr-only">Close</span>
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-              </button>
 
-              <div className="mb-8">
-                <h3 className="text-2xl font-bold text-slate-900">Complete your payment</h3>
-                <p className="text-slate-500 mt-1">
-                  You selected <span className="font-semibold text-slate-900">{plans.find((p) => p.id === selectedPlan)?.name}</span> plan · {plans.find((p) => p.id === selectedPlan)?.priceLabel}
-                </p>
-              </div>
-
-              <div className="space-y-6">
-                {/* Billing Details Form */}
-                <div className="space-y-4">
-                  <h4 className="font-medium text-slate-900 flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-bold">1</div>
-                    Billing Details
-                  </h4>
-                  <div className="grid md:grid-cols-2 gap-4">
-                  <input
-                    value={customerFirstName}
-                    onChange={(e) => setCustomerFirstName(e.target.value)}
-                    placeholder="First name"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                  />
-                  <input
-                    value={customerLastName}
-                    onChange={(e) => setCustomerLastName(e.target.value)}
-                    placeholder="Last name"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                  />
-                  <input
-                    value={customerEmail}
-                    onChange={(e) => setCustomerEmail(e.target.value)}
-                    placeholder="Email address"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
-                  />
-                  <input
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="Phone number"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                  />
-                  <input
-                    value={customerAddress}
-                    onChange={(e) => setCustomerAddress(e.target.value)}
-                    placeholder="Street address"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 md:col-span-2"
-                  />
-                  <input
-                    value={customerCity}
-                    onChange={(e) => setCustomerCity(e.target.value)}
-                    placeholder="City"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                  />
-                  <input
-                    value={customerState}
-                    onChange={(e) => setCustomerState(e.target.value)}
-                    placeholder="State / Province"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                  />
-                  <input
-                    value={customerPostalCode}
-                    onChange={(e) => setCustomerPostalCode(e.target.value)}
-                    placeholder="Postal code"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                  />
-                  <input
-                    value={customerCountry}
-                    onChange={(e) => setCustomerCountry(e.target.value)}
-                    placeholder="Country code (e.g. ZM)"
-                    className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900"
-                  />
-                  </div>
-                </div>
-
-                {/* Currency Selection */}
-                <div className="space-y-4">
-                  <h4 className="font-medium text-slate-900 flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-bold">2</div>
-                    Payment Method
-                  </h4>
-                  <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                    <div className="flex flex-col gap-2 mb-4">
-                      <label className="text-sm font-medium text-slate-700">Currency</label>
-                      <select
-                        value={currency}
-                        onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZMW')}
-                        className="h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 w-full"
-                      >
-                        <option value="USD">USD - US Dollar</option>
-                        <option value="ZMW">ZMW - Zambian Kwacha</option>
-                      </select>
-                    </div>
-                    <p className="text-sm text-slate-500">
-                      You will be redirected to DPO Pay to complete your transaction securely.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-slate-100 flex flex-col gap-4">
-                  <button
-                    onClick={startDpoCheckout}
-                    disabled={checkoutLoading}
-                    className="w-full h-12 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800 transition disabled:opacity-60 flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10"
-                  >
-                    {checkoutLoading ? (
-                      <>
-                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        Processing...
-                      </>
-                    ) : (
-                      'Proceed to Payment'
-                    )}
-                  </button>
-                  
-                  {checkoutMessage && (
-                    <div className={`p-4 rounded-xl text-sm font-medium ${
-                      checkoutMessage.includes('created') ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
-                    }`}>
-                      {checkoutMessage}
-                    </div>
-                  )}
-                  
-                  <p className="text-center text-xs text-slate-400">
-                    By proceeding, you agree to our Terms of Service and Privacy Policy.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Footer */}
         <footer className="py-12 px-6 bg-white border-t border-slate-100">
