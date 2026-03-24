@@ -15,7 +15,7 @@ const SUPPORTED_CURRENCIES = new Set(['USD', 'ZMW'])
 type PaidPlan = keyof typeof PLAN_PRICING
 
 type BillingRequestBody = {
-  action?: 'create' | 'verify'
+  action?: 'create' | 'verify' | 'cancel'
   currency?: string
   plan?: string
   redirectUrl?: string
@@ -202,11 +202,62 @@ export async function POST(request: Request) {
     }
 
     const action = body.action
-    if (action !== 'create' && action !== 'verify') {
+    if (action !== 'create' && action !== 'verify' && action !== 'cancel') {
       return NextResponse.json({ error: 'Unsupported billing action.' }, { status: 400 })
     }
 
     const config = getBillingConfig()
+
+    // ── CANCEL ──────────────────────────────────────────────────────────────
+    // Marks the subscription to not renew. It stays active until end_date.
+    if (action === 'cancel') {
+      const { data: sub, error: subLookupError } = await supabase
+        .from('subscriptions')
+        .select('id, plan_id, end_date, cancel_at_period_end')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .gt('end_date', new Date().toISOString())
+        .order('end_date', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (subLookupError) {
+        console.error('Failed to look up subscription for cancellation:', subLookupError)
+        return NextResponse.json({ error: 'Could not find active subscription.' }, { status: 500 })
+      }
+
+      if (!sub) {
+        return NextResponse.json({ error: 'No active subscription found to cancel.' }, { status: 404 })
+      }
+
+      if (sub.cancel_at_period_end) {
+        return NextResponse.json({
+          data: { alreadyCancelled: true, endDate: sub.end_date },
+        })
+      }
+
+      const now = new Date().toISOString()
+      const { error: cancelError } = await supabase
+        .from('subscriptions')
+        .update({
+          cancel_at_period_end: true,
+          cancelled_at: now,
+          recurring_enabled: false,
+          recurring_status: 'cancelled',
+          updated_at: now,
+        })
+        .eq('id', sub.id)
+        .eq('user_id', user.id)
+
+      if (cancelError) {
+        console.error('Failed to cancel subscription:', cancelError)
+        return NextResponse.json({ error: 'Failed to schedule cancellation.' }, { status: 500 })
+      }
+
+      return NextResponse.json({
+        data: { cancelled: true, endDate: sub.end_date },
+      })
+    }
 
     if (action === 'verify') {
       const transactionToken = toTrimmedString(body.transactionToken)

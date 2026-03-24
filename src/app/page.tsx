@@ -2,12 +2,13 @@
 /* eslint-disable react/no-unescaped-entities */
 "use client";
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { CtaButton } from '@/components/ui/CtaButton';
 import { Check, Star, Mic, FileText, BarChart2, ArrowRight, Shield, Zap, Globe, LayoutDashboard, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { createClient } from '@/lib/supabaseClient';
 
 const fadeInUp = {
   hidden: { opacity: 0, y: 20 },
@@ -26,6 +27,7 @@ const staggerContainer = {
 
 export default function Home() {
   const { user, loading } = useAuth();
+  const [currentPlanId, setCurrentPlanId] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<'free' | 'standard' | 'premium' | 'oneoff'>('free');
   const [currency, setCurrency] = useState<'USD' | 'ZMW'>('USD');
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -40,6 +42,31 @@ export default function Home() {
   const [customerState, setCustomerState] = useState('');
   const [customerPostalCode, setCustomerPostalCode] = useState('');
   const [customerCountry, setCustomerCountry] = useState('ZM');
+
+  // Fetch current active subscription to highlight on pricing grid
+  useEffect(() => {
+    if (!user) {
+      setCurrentPlanId(null);
+      return;
+    }
+    const supabase = createClient();
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from('subscriptions')
+          .select('plan_id')
+          .eq('user_id', user.id)
+          .eq('status', 'active')
+          .gt('end_date', new Date().toISOString())
+          .order('end_date', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        setCurrentPlanId((data as { plan_id?: string } | null)?.plan_id ?? 'free');
+      } catch {
+        setCurrentPlanId('free');
+      }
+    })();
+  }, [user]);
 
   const plans = [
     {
@@ -95,7 +122,6 @@ export default function Home() {
   const startDpoCheckout = async () => {
     if (!user) return;
     if (selectedPlan === 'free') {
-      // Just redirect to dashboard for free plan
       window.location.href = '/dashboard';
       return;
     }
@@ -117,7 +143,6 @@ export default function Home() {
     }
     setCheckoutLoading(true);
     setCheckoutMessage(null);
-    const plan = plans.find((p) => p.id === selectedPlan);
     try {
       const res = await fetch('/api/billing/lenco', {
         method: 'POST',
@@ -231,7 +256,6 @@ export default function Home() {
       <main>
         {/* Hero Section */}
         <section className="relative pt-32 pb-20 md:pt-40 md:pb-32 px-6 overflow-hidden">
-          {/* Background Decor */}
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-250 h-150 bg-blue-50/50 rounded-full blur-3xl -z-10 opacity-60 pointer-events-none" />
           
           <div className="container mx-auto max-w-4xl text-center">
@@ -245,7 +269,7 @@ export default function Home() {
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                 </span>
-                New: Speaking & Writing Analysis
+                New: Speaking &amp; Writing Analysis
               </motion.div>
               
               <motion.h1 variants={fadeInUp} className="text-5xl md:text-7xl font-bold tracking-tight text-slate-900 mb-8 leading-[1.1]">
@@ -257,7 +281,7 @@ export default function Home() {
               
               <motion.p variants={fadeInUp} className="text-xl text-slate-500 mb-10 max-w-2xl mx-auto leading-relaxed">
                 Instant AI feedback on your IELTS Speaking and Writing. 
-                Pinpoint exactly why you're stuck at Band 6.5 and how to reach Band 7+.
+                Pinpoint exactly why you&apos;re stuck at Band 6.5 and how to reach Band 7+.
               </motion.p>
               
               <motion.div variants={fadeInUp} className="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -298,7 +322,7 @@ export default function Home() {
           <div className="container mx-auto max-w-6xl">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">Complete Band Analysis</h2>
-              <p className="text-lg text-slate-500">We don't just give you a score. We give you a roadmap.</p>
+              <p className="text-lg text-slate-500">We don&apos;t just give you a score. We give you a roadmap.</p>
             </div>
 
             <div className="grid md:grid-cols-3 gap-8">
@@ -341,7 +365,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Comparison Section (Minimalist) */}
+        {/* Comparison Section */}
         <section className="py-24 px-6 bg-white">
           <div className="container mx-auto max-w-5xl">
             <div className="bg-slate-900 rounded-[2.5rem] p-8 md:p-16 text-white overflow-hidden relative">
@@ -350,7 +374,7 @@ export default function Home() {
               
               <div className="relative z-10 grid md:grid-cols-2 gap-12 items-center">
                 <div>
-                  <h2 className="text-3xl md:text-4xl font-bold mb-6">Why traditional practice isn't enough</h2>
+                  <h2 className="text-3xl md:text-4xl font-bold mb-6">Why traditional practice isn&apos;t enough</h2>
                   <div className="space-y-6">
                     {[
                       "You practice blindly without knowing your mistakes",
@@ -444,7 +468,7 @@ export default function Home() {
                   <div className="flex gap-1 mb-4">
                     {[1,2,3,4,5].map(s => <Star key={s} className="w-4 h-4 fill-yellow-400 text-yellow-400" />)}
                   </div>
-                  <p className="text-slate-600 mb-6 text-sm leading-relaxed">"{testi.quote}"</p>
+                  <p className="text-slate-600 mb-6 text-sm leading-relaxed">&quot;{testi.quote}&quot;</p>
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="font-bold text-slate-900 text-sm">{testi.author}</div>
@@ -460,52 +484,85 @@ export default function Home() {
           </div>
         </section>
 
+        {/* ── Pricing Section ──────────────────────────────────────────────── */}
         <section id="pricing" className="py-24 px-6 bg-white border-t border-slate-100">
           <div className="container mx-auto max-w-6xl">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">Simple Pricing</h2>
               <p className="text-lg text-slate-500">Start free or unlock more sessions anytime.</p>
+              {user && currentPlanId && currentPlanId !== 'free' && (
+                <p className="mt-3 text-sm text-indigo-600 font-medium">
+                  Your current plan is highlighted below.
+                </p>
+              )}
             </div>
             <div className="grid md:grid-cols-4 gap-8">
-              {plans.map((plan) => (
-                <div
-                  key={plan.id}
-                  className={`rounded-3xl border p-8 bg-white shadow-sm ${
-                    selectedPlan === plan.id ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-100'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-xl font-bold text-slate-900">{plan.name}</h3>
-                    {plan.id === 'free' && (
-                      <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
-                        Free
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-4xl font-bold text-slate-900 mb-2">
-                    {plan.priceLabel ?? `$${plan.price}`}
-                  </div>
-                  <p className="text-slate-500 mb-6">{plan.description}</p>
-                  <ul className="space-y-3 mb-6 text-sm text-slate-600">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-blue-500 mt-0.5" />
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={() => openPaymentWindow(plan.id)}
-                    className={`w-full py-3 rounded-xl font-semibold border transition ${
-                      selectedPlan === plan.id 
-                        ? 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800' 
-                        : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+              {plans.map((plan) => {
+                const isCurrentPlan = !!currentPlanId && currentPlanId === plan.id;
+                const isSelected    = selectedPlan === plan.id;
+                return (
+                  <div
+                    key={plan.id}
+                    className={`rounded-3xl border p-8 bg-white shadow-sm transition-all relative ${
+                      isCurrentPlan
+                        ? 'border-indigo-500 ring-2 ring-indigo-100'
+                        : isSelected
+                        ? 'border-blue-500 ring-2 ring-blue-100'
+                        : 'border-slate-100'
                     }`}
                   >
-                    {plan.id === 'free' ? 'Get Started' : `Select ${plan.name}`}
-                  </button>
-                </div>
-              ))}
+                    {/* Current plan badge */}
+                    {isCurrentPlan && (
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-indigo-600 text-white text-xs font-bold shadow-md whitespace-nowrap">
+                        ✓ Current Plan
+                      </span>
+                    )}
+
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-xl font-bold text-slate-900">{plan.name}</h3>
+                      {plan.id === 'free' && (
+                        <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
+                          Free
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-4xl font-bold text-slate-900 mb-2">
+                      {plan.priceLabel ?? `$${plan.price}`}
+                    </div>
+                    <p className="text-slate-500 mb-6">{plan.description}</p>
+                    <ul className="space-y-3 mb-6 text-sm text-slate-600">
+                      {plan.features.map((feature) => (
+                        <li key={feature} className="flex items-start gap-2">
+                          <Check className="w-4 h-4 text-blue-500 mt-0.5" />
+                          {feature}
+                        </li>
+                      ))}
+                    </ul>
+
+                    {isCurrentPlan ? (
+                      /* Disabled — this is the user's active plan */
+                      <div className="w-full py-3 rounded-xl font-semibold text-center bg-indigo-50 text-indigo-400 border border-indigo-100 cursor-default select-none">
+                        Active plan
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => openPaymentWindow(plan.id)}
+                        className={`w-full py-3 rounded-xl font-semibold border transition ${
+                          isSelected
+                            ? 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
+                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {plan.id === 'free'
+                          ? 'Get Started'
+                          : currentPlanId && currentPlanId !== 'free'
+                          ? `Switch to ${plan.name}`
+                          : `Select ${plan.name}`}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -673,4 +730,3 @@ export default function Home() {
     </div>
   );
 }
-
