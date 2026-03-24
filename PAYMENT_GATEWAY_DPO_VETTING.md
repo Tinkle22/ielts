@@ -50,8 +50,8 @@ Request body:
     "postalCode": "10101",
     "country": "ZM"
   },
-  "redirectUrl": "https://ieltsprep.digital/dashboard/subscription",
-  "backUrl": "https://ieltsprep.digital/#pricing"
+  "redirectUrl": "https://your-domain.com/dashboard/subscription",
+  "backUrl": "https://your-domain.com/#pricing"
 }
 ```
 
@@ -160,6 +160,12 @@ Create `.env.local` from `.env.example`:
 cp .env.example .env.local
 ```
 
+PowerShell alternative:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
 Required for payment:
 
 - `DPO_COMPANY_TOKEN` (required)
@@ -254,4 +260,31 @@ npm test
 - Payment token creation and verification are server-side only.
 - The checkout page is hosted by DPO.
 - Subscription activation occurs only after explicit token verification.
+- DPO redirects user back to `/dashboard/subscription` with `TransToken`/`TransactionToken`; UI then calls `/api/billing/lenco` with `action: "verify"`.
 - The route supports secure callback base URL rewriting to prevent localhost/private callback failures and reduce callback host manipulation risk.
+
+## 10. Recurring Route (Super Wallet)
+
+A dedicated recurring route is available:
+
+- `POST /api/billing/lenco/recurring`
+
+Supported `action` values:
+
+- `get_subscription_token`
+- `pull_account`
+- `get_transactions`
+- `create_account`
+- `add_card`
+- `customer_charge_token`
+- `charge_token_recurrent`
+- `renew_monthly`
+
+Monthly plan recurring model:
+
+1. Initial checkout: `POST /api/billing/lenco` with `action: "create"`.
+2. Payment verification: `POST /api/billing/lenco` with `action: "verify"`.
+3. Tokenise recurring method: `POST /api/billing/lenco/recurring` with `action: "get_subscription_token"`.
+4. Renewal charge + verification: `POST /api/billing/lenco/recurring` with `action: "renew_monthly"`.
+
+This aligns with DPO tokenisation guidance: verify initial transaction, fetch subscription token, and use recurrent token charging for monthly renewals.

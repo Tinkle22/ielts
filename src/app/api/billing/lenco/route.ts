@@ -298,6 +298,11 @@ export async function POST(request: Request) {
             start_date: now.toISOString(),
             end_date: endDate.toISOString(),
             updated_at: now.toISOString(),
+            next_billing_date:
+              subData.plan_id === 'standard' || subData.plan_id === 'premium' ? endDate.toISOString() : null,
+            recurring_enabled: subData.plan_id === 'standard' || subData.plan_id === 'premium',
+            recurring_status:
+              subData.plan_id === 'standard' || subData.plan_id === 'premium' ? 'pending_subscription_token' : null,
           })
           .eq('id', subData.id)
           .eq('user_id', user.id)
@@ -377,6 +382,9 @@ export async function POST(request: Request) {
         amount,
         currency: selectedCurrency,
         transaction_token: pendingToken,
+        customer_email: email,
+        recurring_enabled: plan === 'standard' || plan === 'premium',
+        recurring_status: plan === 'standard' || plan === 'premium' ? 'pending_initial_payment' : null,
       })
       .select()
       .single()
@@ -465,5 +473,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
 }
-
 
