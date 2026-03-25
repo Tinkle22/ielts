@@ -26,6 +26,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <Link href="/admin/users" className="block px-3 py-2 rounded-xl hover:bg-slate-50 font-semibold text-slate-800">
               Users
             </Link>
+            <Link href="/admin/subscribers" className="block px-3 py-2 rounded-xl hover:bg-slate-50 font-semibold text-slate-800">
+              Subscribers
+            </Link>
+            <Link href="/admin/income" className="block px-3 py-2 rounded-xl hover:bg-slate-50 font-semibold text-slate-800">
+              Income
+            </Link>
             <Link href="/admin/monitoring" className="block px-3 py-2 rounded-xl hover:bg-slate-50 font-semibold text-slate-800">
               Monitoring
             </Link>
