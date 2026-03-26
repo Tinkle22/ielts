@@ -37,11 +37,17 @@ const PROD_CSP = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
-  "font-src 'self' data:",
-  "connect-src 'self' https:",
+  // Next.js App Router injects inline scripts for hydration and RSC streaming;
+  // 'unsafe-inline' is required. To use hashes/nonces instead you would need to
+  // generate a nonce per-request and thread it through every <Script> tag.
+  "script-src 'self' 'unsafe-inline'",
+  // Google Fonts and any inline styles (Sentry, Next.js) need unsafe-inline
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  // Google Fonts static assets
+  "font-src 'self' data: https://fonts.gstatic.com",
+  // wss: for WebSockets (Sentry, real-time features); https: covers all HTTPS APIs
+  "connect-src 'self' https: wss:",
   "worker-src 'self' blob:",
   "upgrade-insecure-requests",
 ].join('; ');
