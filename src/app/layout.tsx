@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import * as Sentry from "@sentry/nextjs";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { TopBarLoader } from "@/components/TopBarLoader";
@@ -16,13 +15,10 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export function generateMetadata(): Metadata {
-  return {
-    title: "IELTS PREP - AI Speaking & Writing Evaluation",
-    description: "Get instant AI feedback on your IELTS Speaking and Writing performance. Know your band score before the exam.",
-    other: Sentry.getTraceData() as Record<string, string>,
-  };
-}
+export const metadata: Metadata = {
+  title: "IELTS PREP - AI Speaking & Writing Evaluation",
+  description: "Get instant AI feedback on your IELTS Speaking and Writing performance. Know your band score before the exam.",
+};
 
 export default function RootLayout({
   children,
