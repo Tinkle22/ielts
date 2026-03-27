@@ -51,15 +51,24 @@ function SpeakingPart3Content() {
     conversationHistoryRef.current = [];
     recordedAnswersRef.current = [];
     setRecordedAnswers([]);
+    setCurrentQuestionIndex(0);
+    currentQuestionIndexRef.current = 0;
+    finalizingSessionRef.current = false;
+    endingSessionRef.current = false;
+    setEndingSession(false);
+    setFinalEvaluation(null);
   }, [topic]);
 
   // State
   const [stage, setStage] = useState<Stage>('idle');
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const currentQuestionIndexRef = useRef(0);
+  const endingSessionRef = useRef(false);
+  const finalizingSessionRef = useRef(false);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [endingSession, setEndingSession] = useState(false);
   const [recordedAnswers, setRecordedAnswers] = useState<{question: string, blob: Blob}[]>([]);
   const recordedAnswersRef = useRef<{question: string, blob: Blob, transcriptPromise?: Promise<string>}[]>([]);
   const [finalEvaluation, setFinalEvaluation] = useState<any>(null);
@@ -189,11 +198,33 @@ function SpeakingPart3Content() {
   };
 
   const finishTest = async () => {
+    if (finalizingSessionRef.current) return;
+    finalizingSessionRef.current = true;
+
     setStage('processing');
+    setIsRecording(false);
+    setAudioBlob(null);
     speak("Thank you. That is the end of the speaking test. Please wait while I evaluate your performance.");
     
     // Submit all answers
     await submitFullSession();
+  };
+
+  const endSession = async () => {
+    if (stage === 'idle' || stage === 'completed' || stage === 'processing' || stage === 'feedback_spoken') {
+      return;
+    }
+
+    cancel();
+    endingSessionRef.current = true;
+    setEndingSession(true);
+
+    if (isRecording && mediaRecorderRef.current?.state === 'recording') {
+      stopRecording();
+      return;
+    }
+
+    await finishTest();
   };
 
   const handleAnswerSubmit = async (blobToSubmit?: Blob) => {
@@ -247,6 +278,11 @@ function SpeakingPart3Content() {
 
       const nextHistory = [...conversationHistoryRef.current, { question, answer: answerTranscript }];
       conversationHistoryRef.current = nextHistory;
+
+      if (endingSessionRef.current) {
+          await finishTest();
+          return;
+      }
 
       // Check if we have more questions
       if (idx + 1 < questionsForSession.length) {
@@ -308,7 +344,13 @@ function SpeakingPart3Content() {
 
   const submitFullSession = async () => {
       const answers = recordedAnswersRef.current;
-      if (answers.length === 0) return;
+      if (answers.length === 0) {
+          setFinalEvaluation(null);
+          setStage('completed');
+          setEndingSession(false);
+          endingSessionRef.current = false;
+          return;
+      }
       
       // Wait for all transcriptions to complete
       let sessionData;
@@ -323,6 +365,8 @@ function SpeakingPart3Content() {
           console.error("Error resolving transcripts", e);
           setError("Some answers could not be processed.");
           setStage('completed');
+          setEndingSession(false);
+          endingSessionRef.current = false;
           return;
       }
       
@@ -344,7 +388,8 @@ function SpeakingPart3Content() {
           
           setFinalEvaluation(data);
           setStage('feedback_spoken');
-          
+          setEndingSession(false);
+          endingSessionRef.current = false;
           // Speak feedback summary
           const evalData = data.evaluation;
           const feedbackText = `I have analyzed your speaking. You achieved an overall Band ${evalData.overall_band}. 
@@ -359,7 +404,9 @@ function SpeakingPart3Content() {
       } catch (err: any) {
           console.error(err);
           setError(err.message);
-          setStage('completed'); 
+          setStage('completed');
+          setEndingSession(false);
+          endingSessionRef.current = false;
       }
   };
 
@@ -648,7 +695,17 @@ function SpeakingPart3Content() {
           <div className="text-sm font-medium text-slate-500">
             Part 3: Discussion
           </div>
-          <div className="w-9"></div>
+          <div className="min-w-[4rem] flex justify-end">
+            {stage !== 'idle' && stage !== 'completed' && (
+              <button
+                onClick={() => void endSession()}
+                disabled={endingSession || stage === 'processing'}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50"
+              >
+                End Session
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -684,4 +741,10 @@ export default function SpeakingPart3Page() {
     </Suspense>
   );
 }
+
+
+
+
+
+
 

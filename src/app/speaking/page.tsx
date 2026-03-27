@@ -53,6 +53,7 @@ function SpeakingContent() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [customTopic, setCustomTopic] = useState("");
   const [feedbackData, setFeedbackData] = useState<any>(null);
+  const [sessionEndedEarly, setSessionEndedEarly] = useState(false);
 
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -126,6 +127,7 @@ function SpeakingContent() {
       return;
     }
     setError(null);
+    setSessionEndedEarly(false);
     setStage('intro');
     
     const topicText = isCustom ? customTopic : question.topic;
@@ -173,6 +175,29 @@ function SpeakingContent() {
   const skipPrep = () => {
     cancel(); // Stop speaking
     endPrep();
+  };
+
+  const endSession = () => {
+    if (stage === 'idle' || stage === 'completed') return;
+
+    cancel();
+
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      mediaRecorderRef.current.stop();
+    }
+
+    setIsRecording(false);
+    setAudioBlob(null);
+    setRecordingTime(0);
+    setPrepTimeLeft(PREP_TIME);
+    setFeedbackData(null);
+    setSessionEndedEarly(true);
+    setStage('completed');
   };
 
   // --- Recording Logic ---
@@ -281,6 +306,7 @@ function SpeakingContent() {
       }
 
       setFeedbackData(data);
+      setSessionEndedEarly(false);
       setStage('feedback_spoken');
       
       // Speak the feedback
@@ -373,19 +399,29 @@ function SpeakingContent() {
               <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all">
             
             {/* Header Status */}
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex justify-between items-center gap-2 mb-6">
                <span className="px-3 py-1 rounded-full bg-slate-100 text-xs font-bold text-slate-600 uppercase">
                  {stage === 'intro' ? 'Instructions' : 
                   stage === 'prep' ? 'Preparation' : 
                   stage === 'recording' ? 'Recording' : 
                   stage === 'feedback_spoken' ? 'Feedback' : 'Processing'}
                </span>
-               {stage === 'prep' && (
-                 <div className="flex items-center gap-2 text-orange-600 font-mono font-bold">
-                   <Timer className="w-4 h-4" />
-                   {prepTimeLeft}s
-                 </div>
-               )}
+               <div className="flex items-center gap-2">
+                 {stage === 'prep' && (
+                   <div className="flex items-center gap-2 text-orange-600 font-mono font-bold">
+                     <Timer className="w-4 h-4" />
+                     {prepTimeLeft}s
+                   </div>
+                 )}
+                 {stage !== 'processing' && stage !== 'feedback_spoken' && (
+                   <button
+                     onClick={endSession}
+                     className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                   >
+                     End Session
+                   </button>
+                 )}
+               </div>
             </div>
 
             {/* Examiner Visual */}
@@ -520,6 +556,16 @@ function SpeakingContent() {
               </CtaButton>
            </div>
             )}
+
+            {stage === 'completed' && !feedbackData && sessionEndedEarly && (
+              <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm text-center space-y-4">
+                <h2 className="text-xl font-bold text-slate-900">Session Ended</h2>
+                <p className="text-slate-600">Your speaking session was ended before submission.</p>
+                <CtaButton onClick={() => router.push('/dashboard/speaking')} className="w-full">
+                  Back to Speaking Dashboard
+                </CtaButton>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -534,3 +580,8 @@ export default function SpeakingPage() {
     </Suspense>
   );
 }
+
+
+
+
+
