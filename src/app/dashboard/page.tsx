@@ -1,465 +1,565 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable react/no-unescaped-entities */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-"use client";
+"use client"
 
-import React, { useCallback, useState } from 'react';
-import { Button } from '@/components/ui/Button';
-import { 
-  Mic, 
-  PenTool, 
-  Zap, 
-  Calendar, 
-  Home, 
-  Settings, 
-  MessageSquare, 
+import React, { useCallback, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import {
+  Calendar,
   ChevronRight,
-  Target,
+  Clock3,
+  Loader2,
   LogOut,
-  LineChart,
+  Mic,
+  PenTool,
   Sparkles,
-  Loader2
-} from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { NotificationBell } from '@/components/NotificationBell';
-import { useAsyncResource } from '@/hooks/useAsyncResource';
-import { InlineAsyncState } from '@/components/ui/InlineAsyncState';
-import { SPEAKING_TIPS } from '@/lib/speakingTipsData';
+  Target,
+  TrendingUp,
+} from 'lucide-react'
+import { useAuth } from '@/context/AuthContext'
+import { Button } from '@/components/ui/Button'
+import { NotificationBell } from '@/components/NotificationBell'
+import { useAsyncResource } from '@/hooks/useAsyncResource'
+import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
+import { SPEAKING_TIPS } from '@/lib/speakingTipsData'
 
-// --- Helpers ---
+type MetricStatus = 'good' | 'average' | 'improve'
+
+type Metric = {
+  label: string
+  value: string
+  status: MetricStatus
+}
+
+type DashboardStats = {
+  overallBand: string
+  speakingBand: string
+  writingBand: string
+  lastPractice: string | null
+  speakingMetrics: Metric[]
+  writingMetrics: Metric[]
+  insights: string[]
+  speakingSessions: number
+  writingSessions: number
+}
+
+const TODAY_DAY_OF_YEAR = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000)
 
 function timeAgo(dateString: string | null) {
-  if (!dateString) return 'No practice yet';
-  const date = new Date(dateString);
-  const now = new Date();
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-  
-  let interval = seconds / 31536000;
-  if (interval > 1) return Math.floor(interval) + " years ago";
-  interval = seconds / 2592000;
-  if (interval > 1) return Math.floor(interval) + " months ago";
-  interval = seconds / 86400;
-  if (interval > 1) return Math.floor(interval) + " days ago";
-  interval = seconds / 3600;
-  if (interval > 1) return Math.floor(interval) + " hours ago";
-  interval = seconds / 60;
-  if (interval > 1) return Math.floor(interval) + " minutes ago";
-  return "Just now";
+  if (!dateString) return 'No practice yet'
+  const date = new Date(dateString)
+  const now = new Date()
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000)
+
+  let interval = seconds / 31536000
+  if (interval > 1) return `${Math.floor(interval)} years ago`
+  interval = seconds / 2592000
+  if (interval > 1) return `${Math.floor(interval)} months ago`
+  interval = seconds / 86400
+  if (interval > 1) return `${Math.floor(interval)} days ago`
+  interval = seconds / 3600
+  if (interval > 1) return `${Math.floor(interval)} hours ago`
+  interval = seconds / 60
+  if (interval > 1) return `${Math.floor(interval)} minutes ago`
+  return 'Just now'
 }
 
-function getStatus(score: string | number): 'good' | 'average' | 'improve' {
-  const s = Number(score);
-  if (isNaN(s)) return 'average';
-  if (s >= 7.0) return 'good';
-  if (s >= 6.0) return 'average';
-  return 'improve';
+function getStatus(score: string | number): MetricStatus {
+  const numericScore = Number(score)
+  if (Number.isNaN(numericScore)) return 'average'
+  if (numericScore >= 7.0) return 'good'
+  if (numericScore >= 6.0) return 'average'
+  return 'improve'
 }
 
-// --- Components ---
+function bandMessage(score: string) {
+  const value = Number(score)
+  if (value >= 7.5) return 'Excellent momentum'
+  if (value >= 6.5) return 'Strong progress'
+  if (value >= 5.5) return 'Keep practicing daily'
+  return 'Start your first full practice'
+}
 
-const ProgressRing = ({ percentage, score, label }: { percentage: number; score: string; label: string }) => {
-  const radius = 50;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (percentage / 100) * circumference;
+function statusClasses(status: MetricStatus) {
+  if (status === 'good') return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+  if (status === 'improve') return 'border-rose-200 bg-rose-50 text-rose-700'
+  return 'border-amber-200 bg-amber-50 text-amber-700'
+}
+
+function ProgressRing({ percentage, score, label }: { percentage: number; score: string; label: string }) {
+  const radius = 54
+  const circumference = 2 * Math.PI * radius
+  const strokeDashoffset = circumference - (Math.min(Math.max(percentage, 0), 100) / 100) * circumference
 
   return (
     <div className="relative flex flex-col items-center justify-center">
-      <div className="relative w-40 h-40">
-        <svg className="w-full h-full transform -rotate-90">
+      <div className="relative h-44 w-44">
+        <svg className="h-full w-full -rotate-90" viewBox="0 0 140 140" aria-hidden>
+          <circle cx="70" cy="70" r={radius} stroke="currentColor" strokeWidth="11" fill="none" className="text-slate-100" />
           <circle
-            cx="80"
-            cy="80"
+            cx="70"
+            cy="70"
             r={radius}
             stroke="currentColor"
-            strokeWidth="8"
-            fill="transparent"
-            className="text-slate-100"
-          />
-          <circle
-            cx="80"
-            cy="80"
-            r={radius}
-            stroke="currentColor"
-            strokeWidth="8"
-            fill="transparent"
+            strokeWidth="11"
+            fill="none"
             strokeDasharray={circumference}
             strokeDashoffset={strokeDashoffset}
             strokeLinecap="round"
-            className="text-primary transition-all duration-1000 ease-out"
+            className="text-blue-600 transition-all duration-1000 ease-out"
           />
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-800">
-          <span className="text-4xl font-bold tracking-tighter">{score}</span>
-          <span className="text-xs font-medium text-slate-500 uppercase tracking-wide mt-1">Band</span>
+
+        <div className="absolute inset-0 m-4 rounded-full border border-blue-100 bg-white/95 shadow-inner" />
+
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-slate-900">
+          <span className="text-4xl font-bold tracking-tight">{score}</span>
+          <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Overall Band</span>
         </div>
       </div>
-      <p className="mt-2 text-sm font-medium text-slate-500">{label}</p>
+      <p className="mt-3 text-sm font-medium text-slate-600">{label}</p>
     </div>
-  );
-};
+  )
+}
 
-const SkillCard = ({ 
-  icon: Icon, 
-  title, 
-  score, 
-  metrics, 
-  cta, 
+function StatTile({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string }) {
+  return (
+    <article className="surface-card rounded-2xl p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">{value}</p>
+        </div>
+        <div className="rounded-xl border border-blue-100 bg-blue-50 p-2.5 text-blue-700">
+          <Icon className="h-4 w-4" />
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function SkillCard({
+  icon: Icon,
+  title,
+  score,
+  metrics,
+  cta,
   href,
-  gradient 
-}: { 
-  icon: any; 
-  title: string; 
-  score: string; 
-  metrics: { label: string; value: string; status: 'good' | 'average' | 'improve' }[]; 
-  cta: string; 
-  href: string;
-  gradient: string;
-}) => (
-  <div className={`relative overflow-hidden rounded-3xl p-6 ${gradient} border border-white/20 shadow-sm group`}>
-    <div className="absolute top-0 right-0 p-4 opacity-10">
-      <Icon className="w-32 h-32" />
-    </div>
-    
-    <div className="relative z-10">
-      <div className="flex justify-between items-start mb-6">
-        <div className="p-3 bg-white/90 backdrop-blur-sm rounded-2xl shadow-sm">
-          <Icon className="w-6 h-6 text-slate-800" />
+  description,
+  accent,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  title: string
+  score: string
+  metrics: Metric[]
+  cta: string
+  href: string
+  description: string
+  accent: string
+}) {
+  return (
+    <article className="surface-card group relative overflow-hidden rounded-3xl p-6 sm:p-7">
+      <div className={`pointer-events-none absolute inset-x-0 top-0 h-1 ${accent}`} />
+
+      <div className="mb-5 flex items-start justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-3 text-slate-700 shadow-sm">
+            <Icon className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h3>
+            <p className="mt-1 text-sm text-slate-600">{description}</p>
+          </div>
         </div>
+
         <div className="text-right">
-          <div className="text-3xl font-bold text-slate-900">{score}</div>
-          <div className="text-xs font-medium text-slate-500 uppercase">Est. Band</div>
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Band</p>
+          <p className="text-3xl font-bold tracking-tight text-slate-900">{score}</p>
         </div>
       </div>
 
-      <h3 className="text-lg font-bold text-slate-900 mb-4">{title}</h3>
-
-      <div className="space-y-3 mb-6">
-        {metrics.map((m, i) => (
-          <div key={i} className="flex items-center justify-between text-sm">
-            <span className="text-slate-600">{m.label}</span>
-            <span className={`font-medium px-2 py-0.5 rounded-full text-xs ${
-              m.status === 'good' ? 'bg-green-100 text-green-700' :
-              m.status === 'average' ? 'bg-yellow-100 text-yellow-700' :
-              'bg-red-100 text-red-700'
-            }`}>
-              {m.value}
+      <div className="grid gap-2.5 sm:grid-cols-3">
+        {metrics.map((metric) => (
+          <div key={`${title}-${metric.label}`} className="rounded-xl border border-slate-200/80 bg-white/90 px-3 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500">{metric.label}</p>
+            <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${statusClasses(metric.status)}`}>
+              {metric.value}
             </span>
           </div>
         ))}
       </div>
 
-      <Link href={href}>
-        <button className="w-full py-3 bg-white/80 hover:bg-white backdrop-blur-sm rounded-xl font-semibold text-slate-900 transition-all shadow-sm hover:shadow active:scale-[0.98] flex items-center justify-center gap-2">
-          {cta}
-          <ChevronRight className="w-4 h-4 opacity-50" />
-        </button>
+      <Link href={href} className="mt-5 block">
+        <Button variant="outline" className="h-11 w-full justify-between whitespace-nowrap border-slate-300 bg-white text-slate-800 hover:border-slate-400">
+          <span>{cta}</span>
+          <ChevronRight className="h-4 w-4 text-slate-500" />
+        </Button>
       </Link>
-    </div>
-  </div>
-);
+    </article>
+  )
+}
 
-const FeedbackSnapshot = ({ insights }: { insights: string[] }) => (
-  <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
-    <div className="flex items-center gap-2 mb-4">
-      <Zap className="w-5 h-5 text-amber-500" />
-      <h3 className="font-bold text-slate-900">AI Insights</h3>
-    </div>
-    <div className="space-y-3">
-      {insights.length > 0 ? (
-        insights.map((insight, i) => (
-          <div key={i} className="flex gap-3 items-start">
-            <div className={`w-1.5 h-1.5 rounded-full ${i === 0 ? 'bg-red-500' : 'bg-amber-500'} mt-2 shrink-0`} />
-            <p className="text-sm text-slate-600 leading-relaxed">
-              {insight}
-            </p>
-          </div>
-        ))
-      ) : (
-        <div className="flex gap-3 items-start">
-          <div className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 shrink-0" />
-          <p className="text-sm text-slate-500 italic">
-            Complete a speaking or writing test to unlock personalized AI insights.
-          </p>
+function FeedbackSnapshot({ insights }: { insights: string[] }) {
+  return (
+    <section className="surface-card rounded-3xl p-6 sm:p-7">
+      <div className="mb-4 flex items-center gap-2">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-2 text-amber-700">
+          <Sparkles className="h-4 w-4" />
         </div>
-      )}
-    </div>
-  </div>
-);
+        <div>
+          <h3 className="text-lg font-semibold tracking-tight text-slate-900">Coach Insights</h3>
+          <p className="text-sm text-slate-600">Personalized feedback from your latest submissions.</p>
+        </div>
+      </div>
 
-const DailyTipCard = () => {
-  // Simple daily rotation
-  const [dayOfYear] = React.useState(() => Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000));
-  const tip = SPEAKING_TIPS[dayOfYear % SPEAKING_TIPS.length];
+      <div className="space-y-3">
+        {insights.length > 0 ? (
+          insights.map((insight, index) => (
+            <div key={`${index}-${insight.slice(0, 20)}`} className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+              <p className="text-sm leading-relaxed text-slate-700">{insight}</p>
+            </div>
+          ))
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            Complete a speaking or writing test to unlock your AI coach insights.
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function DailyTipCard() {
+  const tip = SPEAKING_TIPS[TODAY_DAY_OF_YEAR % SPEAKING_TIPS.length]
 
   return (
-    <div className="bg-linear-to-br from-indigo-600 to-violet-700 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden group">
-      <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 blur-3xl rounded-full -mr-16 -mt-16" />
-      
+    <section className="surface-card relative overflow-hidden rounded-3xl border-blue-100 p-6 sm:p-7">
+      <div className="pointer-events-none absolute -right-20 -top-16 h-48 w-48 rounded-full bg-blue-200/30 blur-2xl" />
+      <div className="pointer-events-none absolute -bottom-20 -left-16 h-44 w-44 rounded-full bg-cyan-200/25 blur-2xl" />
+
       <div className="relative z-10">
-        <div className="flex items-center gap-2 mb-3 text-indigo-100">
-          <Sparkles className="w-4 h-4 text-amber-300" />
-          <span className="text-xs font-bold uppercase tracking-wider">Daily Coach Tip</span>
+        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.11em] text-blue-700">
+          <Sparkles className="h-3.5 w-3.5" />
+          Daily Coach Tip
         </div>
-        
-        <p className="text-lg font-medium mb-4 line-clamp-3 leading-relaxed">
-          "{tip.tip}"
-        </p>
-        
-        <Link href="/dashboard/speaking-tips">
-          <button className="bg-white/10 hover:bg-white/20 backdrop-blur-md text-white border border-white/10 px-4 py-2 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 group-hover:pl-5">
+
+        <p className="text-lg font-medium leading-relaxed text-slate-900">{tip.tip}</p>
+
+        <Link href="/dashboard/speaking-tips" className="mt-5 inline-flex">
+          <Button variant="primary" size="small" className="h-10 whitespace-nowrap px-4 text-sm">
             View More Tips
-            <ChevronRight className="w-4 h-4 opacity-70" />
-          </button>
+          </Button>
         </Link>
       </div>
-    </div>
-  );
-};
-
-// --- Main Page ---
+    </section>
+  )
+}
 
 export default function DashboardPage() {
-  const { user, profile, signOut, supabase, loading: authLoading } = useAuth();
-  const router = useRouter();
-  const displayName = (profile as any)?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Scholar';
-  
-  const handleLogout = async () => {
-    await signOut();
-    router.push('/login');
-  };
-  const [stats, setStats] = useState({
-    overallBand: "0.0",
-    speakingBand: "0.0",
-    writingBand: "0.0",
-    lastPractice: null as string | null,
+  const { user, profile, signOut, supabase, loading: authLoading } = useAuth()
+  const router = useRouter()
+
+  const displayName = (profile as any)?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Scholar'
+  const targetBand = (profile as any)?.target_band || '7.0'
+
+  const [stats, setStats] = useState<DashboardStats>({
+    overallBand: '0.0',
+    speakingBand: '0.0',
+    writingBand: '0.0',
+    lastPractice: null,
+    speakingSessions: 0,
+    writingSessions: 0,
     speakingMetrics: [
-        { label: 'Fluency', value: '-', status: 'average' },
-        { label: 'Pronunciation', value: '-', status: 'average' },
-        { label: 'Vocabulary', value: '-', status: 'average' },
+      { label: 'Fluency', value: '-', status: 'average' },
+      { label: 'Pronunciation', value: '-', status: 'average' },
+      { label: 'Vocabulary', value: '-', status: 'average' },
     ],
     writingMetrics: [
-        { label: 'Task Response', value: '-', status: 'average' },
-        { label: 'Grammar', value: '-', status: 'average' },
-        { label: 'Coherence', value: '-', status: 'average' },
+      { label: 'Task Response', value: '-', status: 'average' },
+      { label: 'Grammar', value: '-', status: 'average' },
+      { label: 'Coherence', value: '-', status: 'average' },
     ],
-    insights: [] as string[]
-  });
+    insights: [],
+  })
 
-  const loadDashboardStats = useCallback(async (signal: AbortSignal) => {
-    if (!user) return;
+  const handleLogout = async () => {
+    await signOut()
+    router.push('/login')
+  }
 
-    console.log("Fetching dashboard data for user:", user.id);
+  const loadDashboardStats = useCallback(
+    async (signal: AbortSignal) => {
+      if (!user) return
 
-    const speakingResult = await supabase
-      .from('speaking_submissions')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(5);
+      const speakingResult = await supabase
+        .from('speaking_submissions')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(5)
 
-    if (speakingResult.error) {
-      throw new Error(speakingResult.error.message || 'Failed to load speaking data');
-    }
+      if (speakingResult.error) {
+        throw new Error(speakingResult.error.message || 'Failed to load speaking data')
+      }
 
-    const writingResult = await supabase
-      .from('writing_submissions')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(5);
+      const writingResult = await supabase
+        .from('writing_submissions')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(5)
 
-    if (writingResult.error) {
-      throw new Error(writingResult.error.message || 'Failed to load writing data');
-    }
+      if (writingResult.error) {
+        throw new Error(writingResult.error.message || 'Failed to load writing data')
+      }
 
-    const sData = speakingResult.data || [];
-    const wData = writingResult.data || [];
+      const speakingData = speakingResult.data || []
+      const writingData = writingResult.data || []
 
-    let lastDate = null;
-    if (sData.length > 0 && wData.length > 0) {
-      lastDate = new Date(sData[0].created_at) > new Date(wData[0].created_at) ? sData[0].created_at : wData[0].created_at;
-    } else if (sData.length > 0) {
-      lastDate = sData[0].created_at;
-    } else if (wData.length > 0) {
-      lastDate = wData[0].created_at;
-    }
+      let lastDate: string | null = null
+      if (speakingData.length > 0 && writingData.length > 0) {
+        lastDate =
+          new Date(speakingData[0].created_at) > new Date(writingData[0].created_at)
+            ? speakingData[0].created_at
+            : writingData[0].created_at
+      } else if (speakingData.length > 0) {
+        lastDate = speakingData[0].created_at
+      } else if (writingData.length > 0) {
+        lastDate = writingData[0].created_at
+      }
 
-    const avgSpeaking = sData.length > 0
-      ? sData.reduce((acc, curr) => acc + Number(curr.overall_band), 0) / sData.length
-      : 0;
-    const avgWriting = wData.length > 0
-      ? wData.reduce((acc, curr) => acc + Number(curr.overall_band), 0) / wData.length
-      : 0;
+      const avgSpeaking =
+        speakingData.length > 0
+          ? speakingData.reduce((acc, curr) => acc + Number(curr.overall_band), 0) / speakingData.length
+          : 0
 
-    let overall = 0;
-    if (avgSpeaking > 0 && avgWriting > 0) overall = (avgSpeaking + avgWriting) / 2;
-    else if (avgSpeaking > 0) overall = avgSpeaking;
-    else if (avgWriting > 0) overall = avgWriting;
+      const avgWriting =
+        writingData.length > 0
+          ? writingData.reduce((acc, curr) => acc + Number(curr.overall_band), 0) / writingData.length
+          : 0
 
-    const latestSpeaking = sData[0];
-    const latestWriting = wData[0];
+      let overall = 0
+      if (avgSpeaking > 0 && avgWriting > 0) overall = (avgSpeaking + avgWriting) / 2
+      else if (avgSpeaking > 0) overall = avgSpeaking
+      else if (avgWriting > 0) overall = avgWriting
 
-    let insights: string[] = [];
-    const latestSub = (latestSpeaking && latestWriting)
-      ? (new Date(latestSpeaking.created_at) > new Date(latestWriting.created_at) ? latestSpeaking : latestWriting)
-      : (latestSpeaking || latestWriting);
+      const latestSpeaking = speakingData[0]
+      const latestWriting = writingData[0]
 
-    if (latestSub && latestSub.feedback && Array.isArray(latestSub.feedback.improvements)) {
-      insights = latestSub.feedback.improvements.slice(0, 2);
-    }
+      let insights: string[] = []
+      const latestSubmission =
+        latestSpeaking && latestWriting
+          ? new Date(latestSpeaking.created_at) > new Date(latestWriting.created_at)
+            ? latestSpeaking
+            : latestWriting
+          : latestSpeaking || latestWriting
 
-    if (signal.aborted) return;
+      if (latestSubmission && latestSubmission.feedback && Array.isArray(latestSubmission.feedback.improvements)) {
+        insights = latestSubmission.feedback.improvements.slice(0, 3)
+      }
 
-    setStats({
-      overallBand: overall > 0 ? overall.toFixed(1) : "0.0",
-      speakingBand: avgSpeaking > 0 ? avgSpeaking.toFixed(1) : "0.0",
-      writingBand: avgWriting > 0 ? avgWriting.toFixed(1) : "0.0",
-      lastPractice: lastDate,
-      speakingMetrics: latestSpeaking ? [
-        { label: 'Fluency', value: String(latestSpeaking.fluency || '-'), status: getStatus(latestSpeaking.fluency) },
-        { label: 'Pronunciation', value: String(latestSpeaking.pronunciation || '-'), status: getStatus(latestSpeaking.pronunciation) },
-        { label: 'Vocabulary', value: String(latestSpeaking.vocabulary || '-'), status: getStatus(latestSpeaking.vocabulary) },
-      ] : [
-        { label: 'Fluency', value: '-', status: 'average' },
-        { label: 'Pronunciation', value: '-', status: 'average' },
-        { label: 'Vocabulary', value: '-', status: 'average' },
-      ],
-      writingMetrics: latestWriting ? [
-        { label: 'Task Response', value: String(latestWriting.task_response || '-'), status: getStatus(latestWriting.task_response) },
-        { label: 'Grammar', value: String(latestWriting.grammar_accuracy || '-'), status: getStatus(latestWriting.grammar_accuracy) },
-        { label: 'Coherence', value: String(latestWriting.coherence_cohesion || '-'), status: getStatus(latestWriting.coherence_cohesion) },
-      ] : [
-        { label: 'Task Response', value: '-', status: 'average' },
-        { label: 'Grammar', value: '-', status: 'average' },
-        { label: 'Coherence', value: '-', status: 'average' },
-      ],
-      insights
-    } as any);
-  }, [supabase, user]);
+      if (signal.aborted) return
+
+      setStats({
+        overallBand: overall > 0 ? overall.toFixed(1) : '0.0',
+        speakingBand: avgSpeaking > 0 ? avgSpeaking.toFixed(1) : '0.0',
+        writingBand: avgWriting > 0 ? avgWriting.toFixed(1) : '0.0',
+        lastPractice: lastDate,
+        speakingSessions: speakingData.length,
+        writingSessions: writingData.length,
+        speakingMetrics: latestSpeaking
+          ? [
+              {
+                label: 'Fluency',
+                value: String(latestSpeaking.fluency || '-'),
+                status: getStatus(latestSpeaking.fluency),
+              },
+              {
+                label: 'Pronunciation',
+                value: String(latestSpeaking.pronunciation || '-'),
+                status: getStatus(latestSpeaking.pronunciation),
+              },
+              {
+                label: 'Vocabulary',
+                value: String(latestSpeaking.vocabulary || '-'),
+                status: getStatus(latestSpeaking.vocabulary),
+              },
+            ]
+          : [
+              { label: 'Fluency', value: '-', status: 'average' },
+              { label: 'Pronunciation', value: '-', status: 'average' },
+              { label: 'Vocabulary', value: '-', status: 'average' },
+            ],
+        writingMetrics: latestWriting
+          ? [
+              {
+                label: 'Task Response',
+                value: String(latestWriting.task_response || '-'),
+                status: getStatus(latestWriting.task_response),
+              },
+              {
+                label: 'Grammar',
+                value: String(latestWriting.grammar_accuracy || '-'),
+                status: getStatus(latestWriting.grammar_accuracy),
+              },
+              {
+                label: 'Coherence',
+                value: String(latestWriting.coherence_cohesion || '-'),
+                status: getStatus(latestWriting.coherence_cohesion),
+              },
+            ]
+          : [
+              { label: 'Task Response', value: '-', status: 'average' },
+              { label: 'Grammar', value: '-', status: 'average' },
+              { label: 'Coherence', value: '-', status: 'average' },
+            ],
+        insights,
+      })
+    },
+    [supabase, user]
+  )
 
   const { error, retry } = useAsyncResource<void>(loadDashboardStats, {
     enabled: Boolean(user),
     watch: [user?.id],
     pageKey: 'dashboard-home',
     timeoutMs: 12000,
-  });
+  })
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-slate-300" />
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
       </div>
-    );
+    )
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-50 p-6 max-w-4xl mx-auto">
+      <div className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-6">
         <InlineAsyncState title="Sign in required" message="Please sign in to view your dashboard." onRetry={retry} />
       </div>
-    );
+    )
   }
 
+  const totalSessions = stats.speakingSessions + stats.writingSessions
+  const activeSkillsCount = (stats.speakingSessions > 0 ? 1 : 0) + (stats.writingSessions > 0 ? 1 : 0)
+
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">
-      {/* 1. Header */}
-      <header className="px-6 pt-12 pb-6 bg-white border-b border-slate-100 sticky top-0 z-40">
-        <div className="max-w-4xl mx-auto flex justify-between items-center">
+    <div className="pb-24 md:pb-10">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <h1 className="text-xl font-bold text-slate-900">Welcome back, {displayName}</h1>
-            </div>
-            <div className="flex items-center gap-3 text-sm">
-              <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-medium text-xs">Academic</span>
-              <span className="text-slate-400">•</span>
-              <span className="text-slate-500">Target: <span className="font-bold text-slate-900">{profile?.target_band || '7.0'}</span></span>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Welcome back, {displayName}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+              <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 font-semibold text-blue-700">Academic Track</span>
+              <span className="text-slate-500">
+                Target band: <span className="font-semibold text-slate-900">{targetBand}</span>
+              </span>
             </div>
           </div>
-          <div className="flex items-center gap-4">
+
+          <div className="flex items-center gap-2 sm:gap-3">
             <NotificationBell />
-            <Link href="/dashboard/history">
-              <Button variant="outline" className="hidden md:flex gap-2 h-9 text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-primary">
-                <LineChart className="w-4 h-4" />
-                History & Analysis
+
+            <Link href="/dashboard/history" className="hidden md:inline-flex">
+              <Button variant="outline" className="h-10 whitespace-nowrap px-4 text-sm">
+                <TrendingUp className="h-4 w-4" />
+                History
               </Button>
             </Link>
 
-            <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center text-primary font-bold border border-primary/20">
+            <div className="hidden h-10 w-10 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-sm font-bold text-blue-700 sm:flex">
               {displayName[0].toUpperCase()}
             </div>
-            
-            <button 
+
+            <button
               onClick={handleLogout}
-              className="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+              className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700"
               title="Sign Out"
+              aria-label="Sign Out"
             >
-              <LogOut className="w-5 h-5" />
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6 pt-6">
-        {error ? (
-          <InlineAsyncState title="Could not refresh dashboard metrics" message={error} onRetry={retry} />
-        ) : null}
-        
-        {/* 2. Hero Progress */}
-        <section className="bg-white rounded-4xl p-8 shadow-sm border border-slate-100 flex flex-col md:flex-row items-center justify-between gap-8 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-linear-to-r from-transparent via-primary/20 to-transparent" />
-          
-          <div className="flex flex-col items-center md:items-start text-center md:text-left z-10">
-            <h2 className="text-lg font-semibold text-slate-900 mb-1">Overall Band Score</h2>
-            <p className="text-slate-500 text-sm mb-4">Based on your recent practice</p>
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-400 bg-slate-50 px-3 py-1 rounded-full">
-              <Calendar className="w-3 h-3" />
-              Last practice: {timeAgo(stats.lastPractice)}
+      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-6 sm:px-6">
+        {error ? <InlineAsyncState title="Could not refresh dashboard metrics" message={error} onRetry={retry} /> : null}
+
+        <section className="surface-card relative overflow-hidden rounded-3xl p-6 sm:p-8">
+          <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-2/5 bg-linear-to-l from-blue-50/90 to-transparent md:block" />
+
+          <div className="relative z-10 grid items-center gap-8 md:grid-cols-[1.2fr_auto]">
+            <div>
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.1em] text-slate-600">
+                <Clock3 className="h-3.5 w-3.5 text-blue-600" />
+                Last practice: {timeAgo(stats.lastPractice)}
+              </div>
+
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Your IELTS performance dashboard</h2>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
+                Keep your momentum with focused speaking and writing sessions. Choose your next practice and improve your band score consistently.
+              </p>
+
+              <p className="mt-3 text-sm font-medium text-blue-700">{bandMessage(stats.overallBand)}</p>
+
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Link href="/dashboard/speaking">
+                  <Button className="h-11 whitespace-nowrap px-5 text-sm">
+                    <Mic className="h-4 w-4" />
+                    Start Speaking
+                  </Button>
+                </Link>
+                <Link href="/dashboard/writing">
+                  <Button variant="outline" className="h-11 whitespace-nowrap px-5 text-sm">
+                    <PenTool className="h-4 w-4" />
+                    Start Writing
+                  </Button>
+                </Link>
+              </div>
             </div>
-          </div>
 
-          <div className="z-10">
-            <ProgressRing percentage={(Number(stats.overallBand) / 9) * 100} score={stats.overallBand} label={Number(stats.overallBand) > 0 ? "Keep Going!" : "Start Practice"} />
+            <ProgressRing percentage={(Number(stats.overallBand) / 9) * 100} score={stats.overallBand} label={bandMessage(stats.overallBand)} />
           </div>
         </section>
 
-        {/* 5. Today's Focus (Mobile Priority) */}
-        <section className="md:hidden">
-          <DailyTipCard />
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <StatTile icon={Target} label="Target Band" value={String(targetBand)} />
+          <StatTile icon={TrendingUp} label="Total Sessions" value={String(totalSessions)} />
+          <StatTile icon={Calendar} label="Active Skills" value={`${activeSkillsCount}/2`} />
         </section>
 
-        {/* 3. Skill Cards */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <SkillCard 
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <SkillCard
             icon={Mic}
             title="Speaking"
+            description="Build fluency, pronunciation, and natural delivery."
             score={stats.speakingBand}
-            gradient="bg-gradient-to-br from-blue-50 to-indigo-50/50"
+            accent="bg-linear-to-r from-sky-500 to-blue-600"
             href="/dashboard/speaking"
-            cta="Start Speaking"
-            metrics={stats.speakingMetrics as { label: string; value: string; status: 'good' | 'average' | 'improve'; }[]}
+            cta="Practice Speaking"
+            metrics={stats.speakingMetrics}
           />
-          <SkillCard 
+
+          <SkillCard
             icon={PenTool}
             title="Writing"
+            description="Improve structure, grammar, and response quality."
             score={stats.writingBand}
-            gradient="bg-gradient-to-br from-purple-50 to-pink-50/50"
+            accent="bg-linear-to-r from-indigo-500 to-violet-600"
             href="/dashboard/writing"
-            cta="Write Now"
-            metrics={stats.writingMetrics as { label: string; value: string; status: 'good' | 'average' | 'improve'; }[]}
+            cta="Practice Writing"
+            metrics={stats.writingMetrics}
           />
         </section>
 
-        {/* 4. AI Feedback & Focus (Desktop) */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <FeedbackSnapshot insights={stats.insights} />
-          <div className="hidden md:block">
-            <DailyTipCard />
-          </div>
+          <DailyTipCard />
         </section>
-
       </main>
     </div>
-  );
+  )
 }

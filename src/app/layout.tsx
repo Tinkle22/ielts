@@ -17,6 +17,7 @@ const geistMono = Geist_Mono({
 })
 
 const siteUrl = getSiteUrl()
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || process.env.GOOGLE_SITE_VERIFICATION
 
 export const metadata: Metadata = {
   metadataBase: getSiteUrlObject(),
@@ -41,6 +42,9 @@ export const metadata: Metadata = {
   category: 'education',
   alternates: {
     canonical: '/',
+    languages: {
+      'en-US': '/',
+    },
   },
   openGraph: {
     title: 'IELTS PREP | AI IELTS Speaking and Writing Practice',
@@ -52,10 +56,10 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: '/icon.svg',
-        width: 512,
-        height: 512,
-        alt: 'IELTS PREP',
+        url: '/opengraph-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'IELTS PREP - AI IELTS Speaking and Writing Practice',
       },
     ],
   },
@@ -64,7 +68,7 @@ export const metadata: Metadata = {
     title: 'IELTS PREP | AI IELTS Speaking and Writing Practice',
     description:
       'Practice IELTS speaking and writing with instant AI feedback, estimated band scores, and clear improvement guidance.',
-    images: ['/icon.svg'],
+    images: ['/twitter-image.png'],
   },
   robots: {
     index: true,
@@ -76,6 +80,9 @@ export const metadata: Metadata = {
       'max-snippet': -1,
       'max-video-preview': -1,
     },
+  },
+  verification: {
+    google: googleVerification,
   },
   icons: {
     icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
@@ -94,12 +101,32 @@ const structuredData = {
       inLanguage: 'en',
       description:
         'IELTS preparation platform with AI feedback for speaking and writing practice.',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${siteUrl}/speaking-tips?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
     },
     {
       '@type': 'Organization',
       name: 'IELTS PREP',
       url: siteUrl,
       logo: `${siteUrl}/icon.svg`,
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'IELTS PREP',
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'Web',
+      url: siteUrl,
+      description:
+        'AI IELTS speaking and writing practice platform with instant feedback and band score guidance.',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+        availability: 'https://schema.org/InStock',
+      },
     },
   ],
 }
@@ -111,7 +138,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} bg-background text-foreground antialiased`}>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}

@@ -1,14 +1,125 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #1e40af;
-  --color-secondary: #f3f4f6;
-  --color-background: #ffffff;
-  --color-foreground: #171717;
+  --color-primary: #1d4ed8;
+  --color-secondary: #f1f5f9;
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
+  --color-surface: #ffffff;
+  --color-muted: #64748b;
+}
+
+:root {
+  color-scheme: light;
+}
+
+* {
+  border-color: color-mix(in oklab, #cbd5e1 70%, transparent);
+}
+
+html,
+body {
+  min-height: 100%;
 }
 
 body {
-  background-color: var(--color-background);
+  background:
+    radial-gradient(1200px 700px at 90% -10%, rgba(59, 130, 246, 0.12), transparent 45%),
+    radial-gradient(900px 600px at -10% 20%, rgba(14, 165, 233, 0.09), transparent 42%),
+    linear-gradient(180deg, #f8fbff 0%, #f8fafc 35%, #f1f5f9 100%);
   color: var(--color-foreground);
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(37, 99, 235, 0.2);
+  color: #0f172a;
+}
+
+a {
+  transition: color 180ms ease, opacity 180ms ease;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.42);
+  outline-offset: 2px;
+}
+
+.surface-card {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 1.25rem;
+  box-shadow: 0 12px 32px -20px rgba(15, 23, 42, 0.35);
+  backdrop-filter: blur(8px);
+}
+
+.glass-panel {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(248, 250, 252, 0.78));
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  backdrop-filter: blur(10px);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@keyframes fade-in-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-progress-indeterminate {
+  animation: progress-indeterminate 1.4s ease-in-out infinite;
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 280ms ease-out;
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 2s ease-in-out infinite;
 }

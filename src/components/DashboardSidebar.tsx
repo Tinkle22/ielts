@@ -1,113 +1,162 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-"use client";
+"use client"
 
-import React from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { 
-  Home, 
-  Mic, 
-  PenTool, 
-  MessageSquare, 
-  LineChart, 
+import React from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import {
+  CreditCard,
+  Home,
+  LineChart,
   LogOut,
-  Settings,
-  Menu,
-  Bell,
+  MessageSquare,
+  Mic,
+  PenTool,
   Sparkles,
-  CreditCard
-} from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
-import { NotificationBell } from '@/components/NotificationBell';
+} from 'lucide-react'
+import { useAuth } from '@/context/AuthContext'
 
-const navItems = [
+type NavItem = {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  href: string
+}
+
+const practiceItems: NavItem[] = [
   { icon: Home, label: 'Home', href: '/dashboard' },
   { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
   { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
   { icon: Sparkles, label: 'Tips', href: '/dashboard/speaking-tips' },
+]
+
+const accountItems: NavItem[] = [
   { icon: MessageSquare, label: 'Messages', href: '/dashboard/messages' },
   { icon: LineChart, label: 'History', href: '/dashboard/history' },
   { icon: CreditCard, label: 'Subscription', href: '/dashboard/subscription' },
-];
+]
+
+const mobileItems: NavItem[] = [
+  { icon: Home, label: 'Home', href: '/dashboard' },
+  { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
+  { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
+  { icon: MessageSquare, label: 'Messages', href: '/dashboard/messages' },
+  { icon: CreditCard, label: 'Plan', href: '/dashboard/subscription' },
+]
+
+const isItemActive = (pathname: string, href: string) => {
+  if (href === '/dashboard') return pathname === '/dashboard'
+  return pathname.startsWith(href)
+}
+
+function SidebarSection({ title, items, pathname }: { title: string; items: NavItem[]; pathname: string }) {
+  return (
+    <section className="space-y-2">
+      <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">{title}</p>
+      <div className="space-y-1">
+        {items.map((item) => {
+          const active = isItemActive(pathname, item.href)
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
+                active
+                  ? 'bg-linear-to-r from-blue-600 to-indigo-600 text-white shadow-[0_12px_26px_-16px_rgba(37,99,235,0.9)]'
+                  : 'text-slate-600 hover:bg-white hover:text-slate-900'
+              }`}
+            >
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
+                  active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200 group-hover:text-slate-700'
+                }`}
+              >
+                <item.icon className="h-4 w-4" />
+              </span>
+              <span className="whitespace-nowrap">{item.label}</span>
+            </Link>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
 
 export function DashboardSidebar() {
-  const pathname = usePathname();
-  const { signOut } = useAuth();
+  const pathname = usePathname()
+  const { signOut } = useAuth()
 
   const handleLogout = async () => {
     try {
-      await signOut();
-      // Router push is handled in signOut context method, but we can double check or force reload if needed
-      // The context signOut already does router.push('/login')
+      await signOut()
     } catch (error) {
-      console.error('Logout failed', error);
+      console.error('Logout failed', error)
     }
-  };
+  }
 
   return (
     <>
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex flex-col w-64 bg-white border-r border-slate-100 h-screen sticky top-0 left-0 overflow-y-auto">
-        <div className="p-6 border-b border-slate-50">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white font-bold text-lg">
+      <aside className="glass-panel hidden h-screen w-76 flex-col border-r border-slate-200/80 md:sticky md:top-0 md:flex">
+        <div className="border-b border-slate-200/70 px-5 py-5">
+          <Link href="/dashboard" className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-linear-to-br from-blue-600 to-indigo-600 text-base font-bold text-white shadow-sm">
               IP
             </div>
-            <span className="font-bold text-lg tracking-tight text-slate-900">IELTS Prep</span>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700">IELTS PREP</p>
+              <p className="mt-0.5 text-sm font-medium text-slate-700">Student Dashboard</p>
+            </div>
           </Link>
         </div>
 
-        <nav className="flex-1 p-4 space-y-1">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-colors ${
-                  isActive
-                    ? 'bg-primary/5 text-primary'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <item.icon className={`w-5 h-5 ${isActive ? 'fill-current' : ''}`} />
-                {item.label}
-              </Link>
-            );
-          })}
+        <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-5">
+          <SidebarSection title="Practice" items={practiceItems} pathname={pathname} />
+          <SidebarSection title="Account" items={accountItems} pathname={pathname} />
+
+          <div className="rounded-2xl border border-blue-100 bg-linear-to-br from-blue-50 to-indigo-50 p-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.11em] text-blue-700">Quick Action</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-700">Do one speaking task today to keep your score trending upward.</p>
+            <Link
+              href="/dashboard/speaking"
+              className="mt-3 inline-flex h-9 items-center rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+            >
+              Start Speaking
+            </Link>
+          </div>
         </nav>
 
-        <div className="p-4 border-t border-slate-50">
+        <div className="border-t border-slate-200/70 p-4">
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-slate-600 hover:bg-slate-50 hover:text-red-600 w-full transition-colors"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-600"
           >
-            <LogOut className="w-5 h-5" />
-            Sign Out
+            <LogOut className="h-[18px] w-[18px]" />
+            <span className="whitespace-nowrap">Sign Out</span>
           </button>
         </div>
       </aside>
 
-      {/* Mobile Bottom Nav */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 pb-safe z-50">
-        <div className="flex justify-between items-center max-w-md mx-auto">
-          {navItems.map((item) => {
-             const isActive = pathname === item.href;
-             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex flex-col items-center gap-1 ${
-                  isActive ? 'text-primary' : 'text-slate-400'
-                }`}
-              >
-                <item.icon className={`w-6 h-6 ${isActive ? 'fill-current' : ''}`} />
-                <span className="text-[10px] font-medium">{item.label}</span>
-              </Link>
-            );
-          })}
+      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-slate-200/80 bg-white/95 px-3 py-2 backdrop-blur md:hidden">
+        <div className="no-scrollbar overflow-x-auto">
+          <div className="mx-auto flex min-w-max items-center gap-2">
+            {mobileItems.map((item) => {
+              const active = isItemActive(pathname, item.href)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex min-w-[78px] flex-col items-center gap-1 rounded-xl px-3 py-2 text-[11px] font-semibold transition-all ${
+                    active
+                      ? 'bg-blue-600 text-white shadow-[0_10px_20px_-14px_rgba(37,99,235,0.9)]'
+                      : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <item.icon className="h-[18px] w-[18px]" />
+                  <span className="whitespace-nowrap">{item.label}</span>
+                </Link>
+              )
+            })}
+          </div>
         </div>
       </div>
     </>
-  );
+  )
 }

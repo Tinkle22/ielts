@@ -1,6 +1,6 @@
-import React from 'react';
-import { cn } from '@/lib/utils';
-import { CardProps } from '@/types';
+import React from 'react'
+import { cn } from '@/lib/utils'
+import { CardProps } from '@/types'
 
 export const Card: React.FC<CardProps> = ({
   children,
@@ -13,13 +13,14 @@ export const Card: React.FC<CardProps> = ({
     <div
       onClick={onClick}
       className={cn(
-        "rounded-2xl bg-white p-6 shadow-sm border border-gray-100 transition-all",
-        hoverable && "hover:shadow-md cursor-pointer",
-        selected && "ring-2 ring-primary border-primary bg-blue-50/30",
+        'surface-card rounded-3xl p-6 transition-all duration-250',
+        hoverable && 'cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_16px_36px_-18px_rgba(15,23,42,0.45)]',
+        selected &&
+          'border-blue-400/80 bg-linear-to-br from-blue-50 to-white ring-2 ring-blue-200/70 shadow-[0_16px_34px_-20px_rgba(37,99,235,0.45)]',
         className
       )}
     >
       {children}
     </div>
-  );
-};
+  )
+}

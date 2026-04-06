@@ -1,147 +1,138 @@
-"use client";
+"use client"
 
-import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
-import { 
-  Mic, 
-  MessageCircle, 
-  Clock, 
-  Brain, 
-  Bookmark, 
-  ChevronRight, 
+import React, { useMemo, useState } from 'react'
+import Link from 'next/link'
+import {
+  Mic,
+  MessageCircle,
+  Clock,
+  Brain,
+  Bookmark,
+  ChevronRight,
   Sparkles,
-  Play
-} from 'lucide-react';
-import { Card } from '@/components/ui/Card';
-import { CtaButton } from '@/components/ui/CtaButton';
-import { SPEAKING_TIPS, TipCategory } from '@/lib/speakingTipsData';
-import { cn } from '@/lib/utils';
+  Play,
+} from 'lucide-react'
+import { Card } from '@/components/ui/Card'
+import { CtaButton } from '@/components/ui/CtaButton'
+import { SPEAKING_TIPS, TipCategory } from '@/lib/speakingTipsData'
+import { cn } from '@/lib/utils'
 
 const CATEGORIES: (TipCategory | 'All')[] = [
-  'All', 
-  'Fluency', 
-  'Pronunciation', 
-  'Vocabulary', 
-  'Grammar', 
-  'Coherence', 
-  'Confidence'
-];
+  'All',
+  'Fluency',
+  'Pronunciation',
+  'Vocabulary',
+  'Grammar',
+  'Coherence',
+  'Confidence',
+]
 
 const CATEGORY_COLORS: Record<TipCategory, string> = {
-  Fluency: 'bg-blue-100 text-blue-700',
-  Pronunciation: 'bg-purple-100 text-purple-700',
-  Vocabulary: 'bg-green-100 text-green-700',
-  Grammar: 'bg-orange-100 text-orange-700',
-  Coherence: 'bg-pink-100 text-pink-700',
-  Confidence: 'bg-yellow-100 text-yellow-700'
-};
+  Fluency: 'bg-blue-50 text-blue-800 border-blue-200',
+  Pronunciation: 'bg-violet-50 text-violet-800 border-violet-200',
+  Vocabulary: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  Grammar: 'bg-amber-50 text-amber-800 border-amber-200',
+  Coherence: 'bg-rose-50 text-rose-800 border-rose-200',
+  Confidence: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+}
 
 const ICON_MAP = {
   mic: Mic,
   message: MessageCircle,
   clock: Clock,
-  brain: Brain
-};
+  brain: Brain,
+}
 
 export default function SpeakingTipsPage() {
-  const [selectedCategory, setSelectedCategory] = useState<TipCategory | 'All'>('All');
-  const [savedTips, setSavedTips] = useState<Set<string>>(new Set());
+  const [selectedCategory, setSelectedCategory] = useState<TipCategory | 'All'>('All')
+  const [savedTips, setSavedTips] = useState<Set<string>>(new Set())
 
-  // Simple "Tip of the Day" logic based on date
   const tipOfTheDay = useMemo(() => {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), 0, 0);
-    const dayOfYear = Math.floor((now.getTime() - start.getTime()) / 86400000);
-    const index = dayOfYear % SPEAKING_TIPS.length;
-    return SPEAKING_TIPS[index];
-  }, []);
+    const now = new Date()
+    const start = new Date(now.getFullYear(), 0, 0)
+    const dayOfYear = Math.floor((now.getTime() - start.getTime()) / 86400000)
+    const index = dayOfYear % SPEAKING_TIPS.length
+    return SPEAKING_TIPS[index]
+  }, [])
 
   const filteredTips = useMemo(() => {
-    if (selectedCategory === 'All') return SPEAKING_TIPS;
-    return SPEAKING_TIPS.filter(tip => tip.category === selectedCategory);
-  }, [selectedCategory]);
+    if (selectedCategory === 'All') return SPEAKING_TIPS
+    return SPEAKING_TIPS.filter((tip) => tip.category === selectedCategory)
+  }, [selectedCategory])
 
   const toggleSaveTip = (id: string) => {
-    const newSaved = new Set(savedTips);
-    if (newSaved.has(id)) {
-      newSaved.delete(id);
+    const next = new Set(savedTips)
+    if (next.has(id)) {
+      next.delete(id)
     } else {
-      newSaved.add(id);
+      next.add(id)
     }
-    setSavedTips(newSaved);
-  };
+    setSavedTips(next)
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
-      {/* 1. Header Section */}
-      <header className="bg-white border-b border-slate-100 pt-12 pb-6 px-4 sticky top-0 z-10">
-        <div className="max-w-4xl mx-auto">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="inline-flex items-center px-2 py-1 rounded-full bg-blue-50 text-xs font-medium text-blue-600 border border-blue-100">
-              <Sparkles className="w-3 h-3 mr-1" />
+    <div className="min-h-screen bg-linear-to-b from-slate-50 to-slate-100 pb-20">
+      <header className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/90 px-4 pb-6 pt-12 backdrop-blur">
+        <div className="mx-auto max-w-4xl">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+              <Sparkles className="mr-1 h-3 w-3" />
               Coach Insights
             </span>
-            <span className="text-xs text-slate-400">Updated Daily</span>
+            <span className="text-xs font-medium text-slate-500">Updated Daily</span>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 mb-1">IELTS Speaking Tips</h1>
-          <p className="text-slate-500 text-sm">Practical advice to boost your band score.</p>
+          <h1 className="mb-1 text-2xl font-bold text-slate-900">IELTS Speaking Tips</h1>
+          <p className="text-sm text-slate-600">Practical advice you can apply immediately to improve your band score.</p>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 py-6 space-y-8">
-        
-        {/* 4. Tip of the Day Highlight */}
+      <main className="mx-auto max-w-4xl space-y-8 px-4 py-6">
         <section>
-          <div className="flex items-center gap-2 mb-3">
-            <Sparkles className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-bold text-slate-800">Tip of the Day</h2>
+          <div className="mb-3 flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-amber-500" />
+            <h2 className="text-lg font-bold text-slate-900">Tip of the Day</h2>
           </div>
-          
-          <Card className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white border-none shadow-xl relative overflow-hidden group">
-            <div className="absolute top-0 right-0 p-3 opacity-10">
-              <Brain className="w-32 h-32 transform rotate-12 translate-x-8 -translate-y-8" />
+
+          <Card className="relative overflow-hidden border-none bg-linear-to-br from-slate-900 via-blue-900 to-indigo-900 text-white shadow-2xl">
+            <div className="absolute right-0 top-0 p-3 opacity-20">
+              <Brain className="h-32 w-32 translate-x-8 -translate-y-8 rotate-12" />
             </div>
-            
+
             <div className="relative z-10">
-              <span className="inline-block px-3 py-1 rounded-full bg-white/20 text-xs font-semibold backdrop-blur-sm mb-3 border border-white/10">
+              <span className="mb-4 inline-block rounded-full border border-white/20 bg-white/15 px-3 py-1 text-xs font-semibold text-white">
                 {tipOfTheDay.category}
               </span>
-              
-              <p className="text-xl md:text-2xl font-medium leading-relaxed mb-6">
-                {`“${tipOfTheDay.tip}”`}
-              </p>
-              
-              {tipOfTheDay.example && (
-                <div className="bg-white/10 rounded-xl p-4 mb-6 backdrop-blur-sm border border-white/5">
-                  <p className="text-sm text-blue-100 uppercase tracking-wider font-bold mb-1">Example</p>
-                  <p className="text-base text-white italic">{`“${tipOfTheDay.example}”`}</p>
-                </div>
-              )}
 
-              <div className="flex items-center gap-3">
-                 <button className="flex items-center text-sm font-medium text-blue-100 hover:text-white transition-colors">
-                    <span className="bg-white/20 p-1.5 rounded-full mr-2">
-                      <Play className="w-3 h-3 fill-current" />
-                    </span>
-                    Try this in your next practice
-                 </button>
-              </div>
+              <p className="mb-6 text-xl font-medium leading-relaxed text-slate-50 md:text-2xl">"{tipOfTheDay.tip}"</p>
+
+              {tipOfTheDay.example ? (
+                <div className="mb-6 rounded-xl border border-white/20 bg-white/10 p-4">
+                  <p className="mb-1 text-xs font-bold uppercase tracking-wider text-blue-100">Example</p>
+                  <p className="text-base italic text-white">"{tipOfTheDay.example}"</p>
+                </div>
+              ) : null}
+
+              <button className="inline-flex items-center rounded-lg bg-white/15 px-3 py-2 text-sm font-semibold text-blue-50 transition hover:bg-white/25">
+                <span className="mr-2 rounded-full bg-white/25 p-1.5">
+                  <Play className="h-3 w-3 fill-current" />
+                </span>
+                Try this in your next practice
+              </button>
             </div>
           </Card>
         </section>
 
-        {/* 2. Tip Categories (Filterable) */}
-        <section className="sticky top-[130px] z-10 -mx-4 px-4 py-2 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200/50 md:static md:bg-transparent md:border-none md:p-0 md:mx-0">
-          <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide snap-x">
+        <section className="sticky top-[130px] z-10 -mx-4 border-b border-slate-200/70 bg-white/90 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-none md:bg-transparent md:p-0">
+          <div className="no-scrollbar flex snap-x gap-2 overflow-x-auto pb-1">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
                 className={cn(
-                  "px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all snap-start",
+                  'snap-start rounded-full border px-4 py-2 text-sm font-semibold whitespace-nowrap transition-all',
                   selectedCategory === cat
-                    ? "bg-slate-900 text-white shadow-md transform scale-105"
-                    : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700'
                 )}
               >
                 {cat}
@@ -150,79 +141,67 @@ export default function SpeakingTipsPage() {
           </div>
         </section>
 
-        {/* 3. Tip Cards (Core Content) */}
         <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredTips.map((tip) => {
-            const Icon = ICON_MAP[tip.iconType];
-            const isSaved = savedTips.has(tip.id);
+            const Icon = ICON_MAP[tip.iconType]
+            const isSaved = savedTips.has(tip.id)
 
             return (
-              <Card 
-                key={tip.id} 
-                className="flex flex-col h-full hover:shadow-md transition-all duration-200 group border-slate-200"
-              >
-                <div className="flex justify-between items-start mb-3">
-                  <span className={cn("px-2.5 py-1 rounded-md text-xs font-bold", CATEGORY_COLORS[tip.category])}>
+              <Card key={tip.id} className="flex h-full flex-col border-slate-200 bg-white">
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <span className={cn('rounded-md border px-2.5 py-1 text-xs font-bold', CATEGORY_COLORS[tip.category])}>
                     {tip.category}
                   </span>
-                  <button 
+                  <button
                     onClick={() => toggleSaveTip(tip.id)}
-                    className="text-slate-300 hover:text-blue-500 transition-colors"
+                    className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-blue-600"
                   >
-                    <Bookmark className={cn("w-5 h-5", isSaved && "fill-blue-500 text-blue-500")} />
+                    <Bookmark className={cn('h-5 w-5', isSaved && 'fill-blue-600 text-blue-600')} />
                   </button>
                 </div>
 
                 <div className="flex-1">
-                  <div className="flex gap-3 mb-2">
-                    <div className="mt-1 flex-shrink-0">
-                       <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">
-                          <Icon className="w-4 h-4 text-slate-500" />
-                       </div>
+                  <div className="mb-3 flex gap-3">
+                    <div className="mt-0.5 shrink-0 rounded-full border border-slate-200 bg-slate-50 p-2">
+                      <Icon className="h-4 w-4 text-slate-600" />
                     </div>
-                    <p className="text-slate-800 font-medium leading-relaxed">
-                      {tip.tip}
-                    </p>
+                    <p className="font-medium leading-relaxed text-slate-800">{tip.tip}</p>
                   </div>
 
-                  {tip.example && (
-                    <div className="mt-4 pt-4 border-t border-slate-100">
-                       <details className="group/details">
-                          <summary className="flex items-center text-xs font-bold text-slate-400 uppercase tracking-wider cursor-pointer hover:text-blue-600 transition-colors list-none">
-                            <span className="mr-1">View Example</span>
-                            <ChevronRight className="w-3 h-3 transition-transform group-open/details:rotate-90" />
-                          </summary>
-                          <p className="mt-2 text-sm text-slate-600 italic bg-slate-50 p-3 rounded-lg border border-slate-100">
-                            {`“${tip.example}”`}
-                          </p>
-                       </details>
+                  {tip.example ? (
+                    <div className="mt-4 border-t border-slate-100 pt-4">
+                      <details className="group/details">
+                        <summary className="flex cursor-pointer list-none items-center text-xs font-bold uppercase tracking-wider text-slate-600 transition hover:text-blue-700">
+                          <span className="mr-1">View Example</span>
+                          <ChevronRight className="h-3 w-3 transition-transform group-open/details:rotate-90" />
+                        </summary>
+                        <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm italic text-slate-700">
+                          "{tip.example}"
+                        </p>
+                      </details>
                     </div>
-                  )}
+                  ) : null}
                 </div>
               </Card>
-            );
+            )
           })}
         </section>
 
-        {/* 5. Call-to-Action Section */}
-        <section className="mt-12 text-center py-10 bg-white rounded-3xl border border-slate-100 shadow-sm">
-          <div className="max-w-md mx-auto px-4">
-             <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                <Mic className="w-8 h-8 text-blue-600" />
-             </div>
-             <h2 className="text-xl font-bold text-slate-900 mb-3">Ready to practice?</h2>
-             <p className="text-slate-500 mb-8">
-               Apply these tips in a real-time speaking simulation with our AI examiner.
-             </p>
-             <Link href="/dashboard/speaking">
-               <CtaButton showArrow className="w-full sm:w-auto">
-                 Practice Speaking Now
-               </CtaButton>
-             </Link>
+        <section className="surface-card mt-12 rounded-3xl border border-slate-200 bg-white py-10 text-center">
+          <div className="mx-auto max-w-md px-4">
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-blue-200 bg-blue-50">
+              <Mic className="h-8 w-8 text-blue-600" />
+            </div>
+            <h2 className="mb-3 text-xl font-bold text-slate-900">Ready to practice?</h2>
+            <p className="mb-8 text-slate-600">
+              Apply these tips in a real-time speaking simulation with our AI examiner.
+            </p>
+            <Link href="/dashboard/speaking" className="inline-flex w-full sm:w-auto">
+              <CtaButton showArrow className="w-full sm:w-auto">Practice Speaking Now</CtaButton>
+            </Link>
           </div>
         </section>
-
       </main>
     </div>
-  );
+  )
 }

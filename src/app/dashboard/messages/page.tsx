@@ -1,53 +1,55 @@
-"use client";
+"use client"
 
-import React, { useEffect, useState } from 'react';
-import { useAuth } from '@/context/AuthContext';
-import { Plus, MessageSquare, ChevronRight, Loader2 } from 'lucide-react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useAsyncResource } from '@/hooks/useAsyncResource';
-import { InlineAsyncState } from '@/components/ui/InlineAsyncState';
+import React, { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { ChevronRight, Loader2, MessageSquare, Plus, RefreshCcw } from 'lucide-react'
+import { useAuth } from '@/context/AuthContext'
+import { Button } from '@/components/ui/Button'
+import { useAsyncResource } from '@/hooks/useAsyncResource'
+import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
 
 type Conversation = {
-  id: string;
-  subject: string;
-  status: string;
-  updated_at: string;
-  profiles: {
-    email: string;
-  };
-};
+  id: string
+  subject: string
+  status: string
+  updated_at: string
+  profiles?: {
+    email: string
+  }
+}
 
 export default function UserMessagesPage() {
-  const { user, loading: authLoading } = useAuth();
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [isCreating, setIsCreating] = useState(false);
-  const [newSubject, setNewSubject] = useState('');
-  const [newMessage, setNewMessage] = useState('');
-  const [creatingLoading, setCreatingLoading] = useState(false);
-  const router = useRouter();
+  const { user, loading: authLoading } = useAuth()
+  const [conversations, setConversations] = useState<Conversation[]>([])
+  const [isCreating, setIsCreating] = useState(false)
+  const [newSubject, setNewSubject] = useState('')
+  const [newMessage, setNewMessage] = useState('')
+  const [creatingLoading, setCreatingLoading] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const router = useRouter()
 
   const { isLoading, error, retry, reload } = useAsyncResource<void>(
     async (signal) => {
       if (!user) {
-        setConversations([]);
-        return;
+        setConversations([])
+        return
       }
 
-      const res = await fetch('/api/conversations', { signal });
-      const payload = (await res.json().catch(() => null)) as Conversation[] | { error?: string } | null;
+      const response = await fetch('/api/conversations', { signal })
+      const payload = (await response.json().catch(() => null)) as Conversation[] | { error?: string } | null
 
-      if (!res.ok) {
-        const message = payload && !Array.isArray(payload) ? payload.error : null;
-        throw new Error(message || 'Failed to fetch conversations');
+      if (!response.ok) {
+        const message = payload && !Array.isArray(payload) ? payload.error : null
+        throw new Error(message || 'Failed to fetch conversations')
       }
 
       if (!Array.isArray(payload)) {
-        throw new Error('Unexpected conversations response shape.');
+        throw new Error('Unexpected conversations response shape.')
       }
 
-      if (signal.aborted) return;
-      setConversations(payload);
+      if (signal.aborted) return
+      setConversations(payload)
     },
     {
       enabled: Boolean(user),
@@ -55,179 +57,226 @@ export default function UserMessagesPage() {
       pageKey: 'dashboard-messages',
       timeoutMs: 12000,
     }
-  );
+  )
 
   useEffect(() => {
     if (!user && !authLoading) {
-      setConversations([]);
+      setConversations([])
     }
-  }, [user, authLoading]);
+  }, [user, authLoading])
 
-  const createConversation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSubject.trim() || !newMessage.trim()) return;
+  const createConversation = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!newSubject.trim() || !newMessage.trim()) return
 
-    setCreatingLoading(true);
+    setCreateError(null)
+    setCreatingLoading(true)
+
     try {
-      const res = await fetch('/api/conversations', {
+      const response = await fetch('/api/conversations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           subject: newSubject,
           message: newMessage,
         }),
-      });
+      })
 
-      if (res.ok) {
-        const data = await res.json();
-        router.push(`/dashboard/messages/${data.id}`);
-        return;
+      if (response.ok) {
+        const data = await response.json()
+        router.push(`/dashboard/messages/${data.id}`)
+        return
       }
 
-      throw new Error('Failed to create conversation');
-    } catch (createError) {
-      console.error('Failed to create conversation', createError);
+      throw new Error('Failed to create conversation')
+    } catch (requestError) {
+      console.error('Failed to create conversation', requestError)
+      setCreateError('Could not start a new conversation. Please try again.')
     } finally {
-      setCreatingLoading(false);
+      setCreatingLoading(false)
     }
-  };
+  }
 
   if (authLoading || (isLoading && conversations.length === 0)) {
-    return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-slate-300" /></div>;
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
+      </div>
+    )
   }
 
   if (!user) {
     return (
-      <div className="p-8 max-w-4xl mx-auto">
+      <div className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-6">
         <InlineAsyncState title="Sign in required" message="Please sign in to view your messages." onRetry={retry} />
       </div>
-    );
+    )
   }
 
   if (error && conversations.length === 0) {
     return (
-      <div className="p-8 max-w-4xl mx-auto">
+      <div className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-6">
         <InlineAsyncState title="Could not load messages" message={error} onRetry={retry} />
       </div>
-    );
+    )
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
-      <header className="px-6 pt-12 pb-6 bg-white border-b border-slate-100">
-        <div className="max-w-4xl mx-auto flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-slate-900">Messages</h1>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
+    <div className="pb-24 md:pb-10">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Messages</h1>
+            <p className="mt-1 text-sm text-slate-600">Contact support and continue your conversations.</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="small"
+              className="h-10 whitespace-nowrap"
               onClick={() => {
-                void reload();
+                void reload()
               }}
-              className="px-3 py-2 text-sm rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
             >
+              <RefreshCcw className="h-4 w-4" />
               Refresh
-            </button>
-            <button
-              onClick={() => setIsCreating(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl hover:bg-primary/90 transition-colors"
+            </Button>
+            <Button
+              size="small"
+              className="h-10 whitespace-nowrap"
+              onClick={() => {
+                setCreateError(null)
+                setIsCreating(true)
+              }}
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="h-4 w-4" />
               New Message
-            </button>
+            </Button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-6 py-8">
-        {error ? (
-          <div className="mb-6">
-            <InlineAsyncState title="Could not refresh messages" message={error} onRetry={retry} />
-          </div>
-        ) : null}
+      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-6 sm:px-6">
+        {error ? <InlineAsyncState title="Could not refresh messages" message={error} onRetry={retry} /> : null}
 
-        {isCreating && (
-          <div className="mb-8 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm animate-in fade-in slide-in-from-top-4">
-            <h2 className="text-lg font-semibold mb-4">Start a new conversation</h2>
+        {isCreating ? (
+          <section className="surface-card rounded-3xl p-6 sm:p-7">
+            <div className="mb-5">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900">Start a new conversation</h2>
+              <p className="mt-1 text-sm text-slate-600">Send your question and our support team will respond here.</p>
+            </div>
+
+            {createError ? (
+              <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{createError}</div>
+            ) : null}
+
             <form onSubmit={createConversation} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Subject</label>
+                <label htmlFor="message-subject" className="mb-1.5 block text-sm font-medium text-slate-700">
+                  Subject
+                </label>
                 <input
+                  id="message-subject"
                   type="text"
                   required
                   value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                  placeholder="What is this regarding?"
+                  onChange={(event) => setNewSubject(event.target.value)}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                  placeholder="What do you need help with?"
                 />
               </div>
+
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Message</label>
+                <label htmlFor="message-body" className="mb-1.5 block text-sm font-medium text-slate-700">
+                  Message
+                </label>
                 <textarea
+                  id="message-body"
                   required
-                  rows={4}
+                  rows={5}
                   value={newMessage}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                  placeholder="How can we help you?"
+                  onChange={(event) => setNewMessage(event.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                  placeholder="Tell us what is happening and what support you need."
                 />
               </div>
-              <div className="flex justify-end gap-3">
-                <button
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
                   type="button"
-                  onClick={() => setIsCreating(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-50"
+                  variant="outline"
+                  size="small"
+                  className="h-10 whitespace-nowrap"
+                  onClick={() => {
+                    setIsCreating(false)
+                    setCreateError(null)
+                  }}
                 >
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creatingLoading}
-                  className="px-6 py-2 bg-primary text-white rounded-xl hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {creatingLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Send Message'}
-                </button>
+                </Button>
+                <Button type="submit" size="small" className="h-10 min-w-[130px] whitespace-nowrap" disabled={creatingLoading}>
+                  {creatingLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Send Message
+                </Button>
               </div>
             </form>
-          </div>
-        )}
+          </section>
+        ) : null}
 
-        <div className="space-y-3">
+        <section className="surface-card rounded-3xl p-4 sm:p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold tracking-tight text-slate-900">Conversations</h2>
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600">
+              {conversations.length} total
+            </span>
+          </div>
+
           {conversations.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-2xl border border-slate-200 border-dashed">
-              <MessageSquare className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-slate-900">No messages yet</h3>
-              <p className="text-slate-500 mt-1">Contact support if you need help.</p>
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-12 text-center">
+              <MessageSquare className="mx-auto h-12 w-12 text-slate-300" />
+              <h3 className="mt-4 text-lg font-semibold text-slate-900">No messages yet</h3>
+              <p className="mt-1 text-sm text-slate-600">Start a conversation if you need support.</p>
             </div>
           ) : (
-            conversations.map((conv) => (
-              <Link
-                key={conv.id}
-                href={`/dashboard/messages/${conv.id}`}
-                className="block bg-white p-4 rounded-xl border border-slate-200 hover:border-primary/30 hover:shadow-md transition-all group"
-              >
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h3 className="font-semibold text-slate-900 group-hover:text-primary transition-colors">
-                      {conv.subject || 'No Subject'}
-                    </h3>
-                    <p className="text-sm text-slate-500 mt-1">
-                      Last updated: {new Date(conv.updated_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className={`px-2 py-1 rounded-md text-xs font-medium capitalize ${
-                      conv.status === 'open' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600'
-                    }`}>
-                      {conv.status}
-                    </span>
-                    <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-primary transition-colors" />
-                  </div>
-                </div>
-              </Link>
-            ))
+            <div className="space-y-3">
+              {conversations.map((conversation) => {
+                const isOpen = conversation.status === 'open'
+
+                return (
+                  <Link
+                    key={conversation.id}
+                    href={`/dashboard/messages/${conversation.id}`}
+                    className="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 transition-all hover:border-blue-200 hover:bg-blue-50/35"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-semibold text-slate-900 group-hover:text-blue-700">
+                        {conversation.subject || 'No Subject'}
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Last updated {new Date(conversation.updated_at).toLocaleDateString()}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize ${
+                          isOpen
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-slate-200 bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {conversation.status}
+                      </span>
+                      <ChevronRight className="h-4.5 w-4.5 text-slate-400 transition-colors group-hover:text-blue-600" />
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
           )}
-        </div>
+        </section>
       </main>
     </div>
-  );
+  )
 }

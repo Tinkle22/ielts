@@ -16,19 +16,19 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${siteUrl}/speaking`,
       lastModified: now,
       changeFrequency: 'weekly',
-      priority: 0.8,
+      priority: 0.9,
     },
     {
       url: `${siteUrl}/writing`,
       lastModified: now,
       changeFrequency: 'weekly',
-      priority: 0.8,
+      priority: 0.9,
     },
     {
       url: `${siteUrl}/speaking-tips`,
       lastModified: now,
       changeFrequency: 'weekly',
-      priority: 0.7,
+      priority: 0.8,
     },
   ]
 }

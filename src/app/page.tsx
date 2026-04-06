@@ -173,8 +173,8 @@ export default function Home() {
             {loading ? (
               <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
             ) : user ? (
-              <Link href="/dashboard">
-                <CtaButton size="small" className="h-10 px-5 text-sm shadow-none hover:shadow-lg transition-all flex items-center gap-2">
+              <Link href="/dashboard" className="inline-flex shrink-0">
+                <CtaButton size="small" className="h-10 px-5 text-sm shadow-none hover:shadow-lg transition-all shrink-0 whitespace-nowrap">
                   <LayoutDashboard className="w-4 h-4" />
                   Dashboard
                 </CtaButton>
@@ -534,3 +534,8 @@ export default function Home() {
     </div>
   );
 }
+
+
+
+
+

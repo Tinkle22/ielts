@@ -1,31 +1,31 @@
-import React from 'react';
-import { Button } from './Button';
-import { ButtonProps } from '@/types';
-import { cn } from '@/lib/utils';
-import { ArrowRight } from 'lucide-react';
+import React from 'react'
+import { Button } from './Button'
+import { ButtonProps } from '@/types'
+import { cn } from '@/lib/utils'
+import { ArrowRight } from 'lucide-react'
 
 interface CtaButtonProps extends ButtonProps {
-  showArrow?: boolean;
+  showArrow?: boolean
 }
 
-export const CtaButton: React.FC<CtaButtonProps> = ({ 
-  children, 
-  className, 
+export const CtaButton: React.FC<CtaButtonProps> = ({
+  children,
+  className,
   showArrow = false,
-  ...props 
+  ...props
 }) => {
   return (
     <Button
       variant="primary"
       size="large"
       className={cn(
-        "font-bold text-lg shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200",
+        'font-semibold shadow-lg hover:-translate-y-0.5 hover:shadow-xl transition-all duration-200 whitespace-nowrap',
         className
       )}
       {...props}
     >
-      {children}
-      {showArrow && <ArrowRight className="ml-2 h-5 w-5" />}
+      <span className="inline-flex items-center gap-2 whitespace-nowrap">{children}</span>
+      {showArrow ? <ArrowRight className="h-5 w-5 shrink-0" /> : null}
     </Button>
-  );
-};
+  )
+}
