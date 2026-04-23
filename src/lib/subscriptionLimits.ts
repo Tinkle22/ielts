@@ -24,16 +24,16 @@ export const PLAN_LIMITS: Record<SubscriptionPlan, UsageLimits> = {
     writing_daily: 10
   },
   premium: {
-    speaking_weekly: 1000,
-    writing_weekly: 1000,
-    speaking_daily: 1000,
-    writing_daily: 1000
+    speaking_weekly: 105,
+    writing_weekly: 105,
+    speaking_daily: 15,
+    writing_daily: 15
   },
   oneoff: {
-    speaking_weekly: 1000,
-    writing_weekly: 1000,
-    speaking_daily: 1000,
-    writing_daily: 1000
+    speaking_weekly: 105,
+    writing_weekly: 105,
+    speaking_daily: 15,
+    writing_daily: 15
   }
 }
 
