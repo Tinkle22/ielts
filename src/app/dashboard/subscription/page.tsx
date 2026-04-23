@@ -366,6 +366,28 @@ function SubscriptionContent() {
     ? new Date(subscription.end_date).toLocaleDateString()
     : null
 
+  const hasDayAccess = Boolean(
+    subscription &&
+      Number.isInteger(subscription.selected_days) &&
+      subscription.selected_days >= 1 &&
+      subscription.expiry_date
+  )
+  const selectedDays = hasDayAccess ? Number(subscription.selected_days) : null
+  const purchaseDate = hasDayAccess && subscription.purchase_date ? new Date(subscription.purchase_date) : null
+  const expiryDateObject = hasDayAccess ? new Date(subscription.expiry_date) : null
+  const expiryDateLabel = expiryDateObject ? expiryDateObject.toLocaleDateString() : endDate
+  const now = new Date()
+  const remainingMs = expiryDateObject ? Math.max(expiryDateObject.getTime() - now.getTime(), 0) : 0
+  const totalWindowMs =
+    purchaseDate && expiryDateObject
+      ? Math.max(expiryDateObject.getTime() - purchaseDate.getTime(), 0)
+      : selectedDays
+      ? selectedDays * 24 * 60 * 60 * 1000
+      : 0
+  const remainingDays = expiryDateObject ? Math.max(Math.ceil(remainingMs / (24 * 60 * 60 * 1000)), 0) : null
+  const progressPercent =
+    totalWindowMs > 0 ? Math.max(0, Math.min((remainingMs / totalWindowMs) * 100, 100)) : 0
+
   const isCancelled = Boolean(subscription?.cancel_at_period_end)
   const isPaidPlan = planId !== 'free'
 
@@ -449,7 +471,12 @@ function SubscriptionContent() {
               <div>
                 <h2 className="text-xl font-semibold tracking-tight text-slate-900 capitalize">{planId} Plan</h2>
                 {subscription ? (
-                  isCancelled ? (
+                  hasDayAccess ? (
+                    <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-blue-700">
+                      <CheckCircle className="h-4 w-4" />
+                      {remainingDays ?? 0} days left - expires on {expiryDateLabel}
+                    </p>
+                  ) : isCancelled ? (
                     <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-amber-700">
                       <XCircle className="h-4 w-4" />
                       Cancels at period end - access until {endDate}
@@ -475,7 +502,14 @@ function SubscriptionContent() {
                 </Link>
               ) : (
                 <>
-                  {!isCancelled ? (
+                  {hasDayAccess ? (
+                    <Link href="/#pricing">
+                      <Button variant="outline" size="small" className="h-10 whitespace-nowrap">
+                        <ArrowRightLeft className="h-4 w-4" />
+                        Renew Access
+                      </Button>
+                    </Link>
+                  ) : !isCancelled ? (
                     <Link href="/#pricing">
                       <Button variant="outline" size="small" className="h-10 whitespace-nowrap">
                         <ArrowRightLeft className="h-4 w-4" />
@@ -484,7 +518,7 @@ function SubscriptionContent() {
                     </Link>
                   ) : null}
 
-                  {isPaidPlan && !isCancelled ? (
+                  {isPaidPlan && !isCancelled && !hasDayAccess ? (
                     <Button
                       size="small"
                       className="h-10 whitespace-nowrap bg-red-600 from-red-600 to-red-600 hover:bg-red-700 hover:from-red-700 hover:to-red-700"
@@ -511,6 +545,26 @@ function SubscriptionContent() {
           {isCancelled ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               Your subscription is cancelled and will not renew. You keep all {planId} plan features until {endDate}.
+            </div>
+          ) : null}
+
+          {hasDayAccess && selectedDays ? (
+            <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:p-5">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-slate-900">Time left</p>
+                <p className="text-sm font-medium text-blue-700">
+                  {remainingDays ?? 0} days remaining
+                </p>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-blue-100">
+                <div
+                  className="h-full rounded-full bg-linear-to-r from-blue-500 to-indigo-600 transition-all duration-500"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-slate-600">
+                {selectedDays}-day access window. Expires on {expiryDateLabel}.
+              </p>
             </div>
           ) : null}
         </section>

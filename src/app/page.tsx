@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable react/no-unescaped-entities */
+﻿/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -9,6 +8,8 @@ import { CtaButton } from '@/components/ui/CtaButton';
 import { Check, Star, Mic, FileText, BarChart2, ArrowRight, Shield, Zap, Globe, LayoutDashboard, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabaseClient';
+import { DurationPricingModule } from '@/components/pricing/DurationPricingModule';
+import { DayPricingBreakdown } from '@/lib/dayPricing';
 
 const fadeInUp = {
   hidden: { opacity: 0, y: 20 },
@@ -27,15 +28,18 @@ const staggerContainer = {
 
 export default function Home() {
   const { user, loading } = useAuth();
-  const [currentPlanId, setCurrentPlanId] = useState<string | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<'free' | 'standard' | 'premium' | 'oneoff'>('free');
+  const [activeAccess, setActiveAccess] = useState<{
+    planId: string | null
+    selectedDays: number | null
+    expiryDate: string | null
+  }>({ planId: null, selectedDays: null, expiryDate: null });
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
 
-  // Fetch current active subscription to highlight on pricing grid
+  // Fetch current active access window for pricing context
   useEffect(() => {
     if (!user) {
-      setCurrentPlanId(null);
+      setActiveAccess({ planId: null, selectedDays: null, expiryDate: null });
       return;
     }
     const supabase = createClient();
@@ -43,71 +47,41 @@ export default function Home() {
       try {
         const { data } = await supabase
           .from('subscriptions')
-          .select('plan_id')
+          .select('plan_id, selected_days, expiry_date, end_date')
           .eq('user_id', user.id)
           .eq('status', 'active')
           .gt('end_date', new Date().toISOString())
           .order('end_date', { ascending: false })
           .limit(1)
           .maybeSingle();
-        setCurrentPlanId((data as { plan_id?: string } | null)?.plan_id ?? 'free');
+        const active = data as
+          | {
+              plan_id?: string
+              selected_days?: number | null
+              expiry_date?: string | null
+              end_date?: string | null
+            }
+          | null
+        setActiveAccess({
+          planId: active?.plan_id ?? null,
+          selectedDays: typeof active?.selected_days === 'number' ? active.selected_days : null,
+          expiryDate: active?.expiry_date ?? active?.end_date ?? null,
+        });
       } catch {
-        setCurrentPlanId('free');
+        setActiveAccess({ planId: null, selectedDays: null, expiryDate: null });
       }
     })();
   }, [user]);
 
-  const plans = [
-    {
-      id: 'free' as const,
-      name: 'Free',
-      price: 0,
-      priceLabel: 'Free',
-      description: 'Get started with weekly practice',
-      features: ['2 Speaking sessions per week', '3 Writing sessions per week', 'Basic progress tracking'],
-    },
-    {
-      id: 'standard' as const,
-      name: 'Standard',
-      price: 9.99,
-      priceLabel: '$9.99 / month',
-      description: 'Daily practice with generous limits',
-      features: ['10 Speaking sessions per day', '10 Writing sessions per day', 'Advanced tips'],
-    },
-    {
-      id: 'premium' as const,
-      name: 'Unlimited',
-      price: 20,
-      priceLabel: '$20 / month',
-      description: 'Unlimited practice for serious prep',
-      features: ['Unlimited Speaking', 'Unlimited Writing', 'Priority insights'],
-    },
-    {
-      id: 'oneoff' as const,
-      name: '3 Months',
-      price: 30,
-      priceLabel: '$30 one-off',
-      description: 'Unlimited sessions for 3 months',
-      features: ['Unlimited Speaking', 'Unlimited Writing', '3 months access'],
-    },
-  ];
-
-  const openPaymentWindow = (planId: 'free' | 'standard' | 'premium' | 'oneoff') => {
+  const handleContinueToPayment = (selectedDays: number, pricing: DayPricingBreakdown) => {
     if (!user) {
       window.location.href = '/login';
       return;
     }
-    setSelectedPlan(planId);
-    
-    if (planId === 'free') {
-      window.location.href = '/dashboard';
-      return;
-    }
-
-    startDpoCheckout(planId);
+    void startDpoCheckout(selectedDays, pricing);
   };
 
-  const startDpoCheckout = async (planId: 'standard' | 'premium' | 'oneoff') => {
+  const startDpoCheckout = async (selectedDays: number, _pricing: DayPricingBreakdown) => {
     if (!user) return;
     
     setCheckoutLoading(true);
@@ -118,7 +92,8 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'create',
-          plan: planId,
+          plan: 'oneoff',
+          selectedDays,
           currency: 'USD',
           redirectUrl: `${window.location.origin}/dashboard/subscription`,
           backUrl: `${window.location.origin}/#pricing`,
@@ -325,7 +300,7 @@ export default function Home() {
                     ].map((item, i) => (
                       <div key={i} className="flex items-start gap-4">
                         <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center shrink-0 mt-1">
-                          <span className="text-red-400 text-xs">✕</span>
+                          <span className="text-red-400 text-xs">?</span>
                         </div>
                         <p className="text-slate-300 font-medium">{item}</p>
                       </div>
@@ -426,86 +401,23 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ── Pricing Section ──────────────────────────────────────────────── */}
+        {/* Pricing Section */}
         <section id="pricing" className="py-24 px-6 bg-white border-t border-slate-100">
           <div className="container mx-auto max-w-6xl">
             <div className="text-center max-w-2xl mx-auto mb-16">
-              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">Simple Pricing</h2>
-              <p className="text-lg text-slate-500">Start free or unlock more sessions anytime.</p>
-              {user && currentPlanId && currentPlanId !== 'free' && (
+              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">Flexible One-Time Pricing</h2>
+              <p className="text-lg text-slate-500">No subscriptions. Choose the exact number of IELTS prep days you need.</p>
+              {user && activeAccess.selectedDays && activeAccess.expiryDate && (
                 <p className="mt-3 text-sm text-indigo-600 font-medium">
-                  Your current plan is highlighted below.
+                  Active access: {activeAccess.selectedDays} days (expires on {new Date(activeAccess.expiryDate).toLocaleDateString()}).
                 </p>
               )}
             </div>
-            <div className="grid md:grid-cols-4 gap-8">
-              {plans.map((plan) => {
-                const isCurrentPlan = !!currentPlanId && currentPlanId === plan.id;
-                const isSelected    = selectedPlan === plan.id;
-                return (
-                  <div
-                    key={plan.id}
-                    className={`rounded-3xl border p-8 bg-white shadow-sm transition-all relative ${
-                      isCurrentPlan
-                        ? 'border-indigo-500 ring-2 ring-indigo-100'
-                        : isSelected
-                        ? 'border-blue-500 ring-2 ring-blue-100'
-                        : 'border-slate-100'
-                    }`}
-                  >
-                    {/* Current plan badge */}
-                    {isCurrentPlan && (
-                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-indigo-600 text-white text-xs font-bold shadow-md whitespace-nowrap">
-                        ✓ Current Plan
-                      </span>
-                    )}
-
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-xl font-bold text-slate-900">{plan.name}</h3>
-                      {plan.id === 'free' && (
-                        <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
-                          Free
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-4xl font-bold text-slate-900 mb-2">
-                      {plan.priceLabel ?? `$${plan.price}`}
-                    </div>
-                    <p className="text-slate-500 mb-6">{plan.description}</p>
-                    <ul className="space-y-3 mb-6 text-sm text-slate-600">
-                      {plan.features.map((feature) => (
-                        <li key={feature} className="flex items-start gap-2">
-                          <Check className="w-4 h-4 text-blue-500 mt-0.5" />
-                          {feature}
-                        </li>
-                      ))}
-                    </ul>
-
-                    {isCurrentPlan ? (
-                      /* Disabled — this is the user's active plan */
-                      <div className="w-full py-3 rounded-xl font-semibold text-center bg-indigo-50 text-indigo-400 border border-indigo-100 cursor-default select-none">
-                        Active plan
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => openPaymentWindow(plan.id)}
-                        className={`w-full py-3 rounded-xl font-semibold border transition ${
-                          isSelected
-                            ? 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
-                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {plan.id === 'free'
-                          ? 'Get Started'
-                          : currentPlanId && currentPlanId !== 'free'
-                          ? `Switch to ${plan.name}`
-                          : `Select ${plan.name}`}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <DurationPricingModule
+              isLoading={checkoutLoading}
+              statusMessage={checkoutMessage}
+              onContinue={handleContinueToPayment}
+            />
           </div>
         </section>
 
@@ -534,6 +446,7 @@ export default function Home() {
     </div>
   );
 }
+
 
 
 

@@ -41,6 +41,13 @@ type DashboardStats = {
   insights: string[]
   speakingSessions: number
   writingSessions: number
+  accessWindow: {
+    selectedDays: number
+    purchaseDate: string | null
+    expiryDate: string
+    remainingDays: number
+    progressPercent: number
+  } | null
 }
 
 const TODAY_DAY_OF_YEAR = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000)
@@ -269,6 +276,7 @@ export default function DashboardPage() {
     lastPractice: null,
     speakingSessions: 0,
     writingSessions: 0,
+    accessWindow: null,
     speakingMetrics: [
       { label: 'Fluency', value: '-', status: 'average' },
       { label: 'Pronunciation', value: '-', status: 'average' },
@@ -313,8 +321,23 @@ export default function DashboardPage() {
         throw new Error(writingResult.error.message || 'Failed to load writing data')
       }
 
+      const subscriptionResult = await supabase
+        .from('subscriptions')
+        .select('selected_days, purchase_date, expiry_date, end_date')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .gt('end_date', new Date().toISOString())
+        .order('end_date', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (subscriptionResult.error) {
+        throw new Error(subscriptionResult.error.message || 'Failed to load subscription data')
+      }
+
       const speakingData = speakingResult.data || []
       const writingData = writingResult.data || []
+      const activeSubscription = subscriptionResult.data
 
       let lastDate: string | null = null
       if (speakingData.length > 0 && writingData.length > 0) {
@@ -360,6 +383,32 @@ export default function DashboardPage() {
 
       if (signal.aborted) return
 
+      let accessWindow: DashboardStats['accessWindow'] = null
+      if (
+        activeSubscription &&
+        Number.isInteger(activeSubscription.selected_days) &&
+        Number(activeSubscription.selected_days) >= 1 &&
+        activeSubscription.expiry_date
+      ) {
+        const selectedDays = Number(activeSubscription.selected_days)
+        const purchaseDate = activeSubscription.purchase_date
+        const expiryDate = new Date(activeSubscription.expiry_date)
+        const now = new Date()
+        const remainingMs = Math.max(expiryDate.getTime() - now.getTime(), 0)
+        const totalWindowMs = purchaseDate
+          ? Math.max(expiryDate.getTime() - new Date(purchaseDate).getTime(), 0)
+          : selectedDays * 24 * 60 * 60 * 1000
+
+        accessWindow = {
+          selectedDays,
+          purchaseDate: purchaseDate ?? null,
+          expiryDate: expiryDate.toISOString(),
+          remainingDays: Math.max(Math.ceil(remainingMs / (24 * 60 * 60 * 1000)), 0),
+          progressPercent:
+            totalWindowMs > 0 ? Math.max(0, Math.min((remainingMs / totalWindowMs) * 100, 100)) : 0,
+        }
+      }
+
       setStats({
         overallBand: overall > 0 ? overall.toFixed(1) : '0.0',
         speakingBand: avgSpeaking > 0 ? avgSpeaking.toFixed(1) : '0.0',
@@ -367,6 +416,7 @@ export default function DashboardPage() {
         lastPractice: lastDate,
         speakingSessions: speakingData.length,
         writingSessions: writingData.length,
+        accessWindow,
         speakingMetrics: latestSpeaking
           ? [
               {
@@ -530,6 +580,34 @@ export default function DashboardPage() {
           <StatTile icon={TrendingUp} label="Total Sessions" value={String(totalSessions)} />
           <StatTile icon={Calendar} label="Active Skills" value={`${activeSkillsCount}/2`} />
         </section>
+
+        {stats.accessWindow ? (
+          <section className="surface-card rounded-3xl border border-blue-100 p-5 sm:p-6">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold tracking-tight text-slate-900">Access Window</h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  {stats.accessWindow.remainingDays} days left • Expires on{' '}
+                  {new Date(stats.accessWindow.expiryDate).toLocaleDateString()}
+                </p>
+              </div>
+              <Link href="/#pricing">
+                <Button size="small" className="h-10 whitespace-nowrap">
+                  Renew Access
+                </Button>
+              </Link>
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-blue-100">
+              <div
+                className="h-full rounded-full bg-linear-to-r from-blue-500 to-indigo-600 transition-all duration-500"
+                style={{ width: `${stats.accessWindow.progressPercent}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-slate-600">
+              {stats.accessWindow.selectedDays}-day one-time plan
+            </p>
+          </section>
+        ) : null}
 
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <SkillCard

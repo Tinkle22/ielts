@@ -1,23 +1,18 @@
 import { NextResponse } from 'next/server'
 import { getServerSupabase } from '@/lib/adminGuard'
+import { calculateDayPricing, computeExpiryDate, MAX_STUDY_DAYS, MIN_STUDY_DAYS } from '@/lib/dayPricing'
 
 const DPO_DEFAULT_API_URL = 'https://secure.3gdirectpay.com/API/v6/'
 const DPO_DEFAULT_CHECKOUT_BASE_URL = 'https://secure.3gdirectpay.com/payv3.php'
 
 const PAYMENT_CONFIRMED_STATUSES = new Set(['PAID', 'COMPLETE', 'COMPLETED', 'APPROVED', 'SUCCESS'])
-const PLAN_PRICING = {
-  standard: 9.99,
-  premium: 20,
-  oneoff: 30,
-} as const
 const SUPPORTED_CURRENCIES = new Set(['USD', 'ZMW'])
-
-type PaidPlan = keyof typeof PLAN_PRICING
 
 type BillingRequestBody = {
   action?: 'create' | 'verify' | 'cancel'
   currency?: string
   plan?: string
+  selectedDays?: number
   redirectUrl?: string
   backUrl?: string
   transactionToken?: string
@@ -144,16 +139,24 @@ const getBillingConfig = (): BillingConfig => {
   }
 }
 
-const normalizePhone = (phone: string) => phone.replace(/\D/g, '')
-
-const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-
-const normalizePlan = (value: string): PaidPlan | null => {
+const normalizePlan = (value: string): 'oneoff' | null => {
   const normalized = value.trim().toLowerCase()
-  if (normalized === 'standard' || normalized === 'premium' || normalized === 'oneoff') {
-    return normalized
-  }
-  return null
+  return normalized === 'oneoff' ? 'oneoff' : null
+}
+
+const parseSelectedDays = (value: unknown) => {
+  const rawNumber =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim()
+      ? Number(value.trim())
+      : Number.NaN
+
+  if (!Number.isFinite(rawNumber)) return null
+  if (!Number.isInteger(rawNumber)) return null
+  if (rawNumber < MIN_STUDY_DAYS || rawNumber > MAX_STUDY_DAYS) return null
+
+  return rawNumber
 }
 
 const buildSafeCallbackUrl = (providedUrl: string | undefined, callbackBaseUrl: string, fallbackPath: string) => {
@@ -321,13 +324,9 @@ export async function POST(request: Request) {
         }
 
         const now = new Date()
-        const endDate = new Date(now)
-
-        if (subData.plan_id === 'standard' || subData.plan_id === 'premium') {
-          endDate.setMonth(endDate.getMonth() + 1)
-        } else if (subData.plan_id === 'oneoff') {
-          endDate.setMonth(endDate.getMonth() + 3)
-        }
+        const selectedDays = Number.isInteger(subData.selected_days) ? Number(subData.selected_days) : null
+        const endDate =
+          selectedDays && selectedDays >= MIN_STUDY_DAYS ? computeExpiryDate(now, selectedDays) : computeExpiryDate(now, 30)
 
         const { error: expireExistingError } = await supabase
           .from('subscriptions')
@@ -352,11 +351,11 @@ export async function POST(request: Request) {
             start_date: now.toISOString(),
             end_date: endDate.toISOString(),
             updated_at: now.toISOString(),
-            next_billing_date:
-              subData.plan_id === 'standard' || subData.plan_id === 'premium' ? endDate.toISOString() : null,
-            recurring_enabled: subData.plan_id === 'standard' || subData.plan_id === 'premium',
-            recurring_status:
-              subData.plan_id === 'standard' || subData.plan_id === 'premium' ? 'pending_subscription_token' : null,
+            next_billing_date: null,
+            recurring_enabled: false,
+            recurring_status: null,
+            purchase_date: now.toISOString(),
+            expiry_date: endDate.toISOString(),
           })
           .eq('id', subData.id)
           .eq('user_id', user.id)
@@ -385,7 +384,15 @@ export async function POST(request: Request) {
 
     const plan = normalizePlan(toTrimmedString(body.plan))
     if (!plan) {
-      return NextResponse.json({ error: 'A valid paid plan is required.' }, { status: 400 })
+      return NextResponse.json({ error: 'A valid one-time plan is required.' }, { status: 400 })
+    }
+
+    const selectedDays = parseSelectedDays(body.selectedDays)
+    if (!selectedDays) {
+      return NextResponse.json(
+        { error: `Selected days must be an integer between ${MIN_STUDY_DAYS} and ${MAX_STUDY_DAYS}.` },
+        { status: 400 }
+      )
     }
 
     const selectedCurrency = toTrimmedString(body.currency || 'USD').toUpperCase()
@@ -393,7 +400,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unsupported currency.' }, { status: 400 })
     }
 
-    const amount = PLAN_PRICING[plan]
+    const pricing = calculateDayPricing(selectedDays)
+    const amount = pricing.finalPrice
     const email = user.email || ''
 
     const redirectUrl = buildSafeCallbackUrl(body.redirectUrl, config.callbackBaseUrl, '/dashboard/subscription')
@@ -412,8 +420,15 @@ export async function POST(request: Request) {
         currency: selectedCurrency,
         transaction_token: pendingToken,
         customer_email: email,
-        recurring_enabled: plan === 'standard' || plan === 'premium',
-        recurring_status: plan === 'standard' || plan === 'premium' ? 'pending_initial_payment' : null,
+        recurring_enabled: false,
+        recurring_status: null,
+        selected_days: pricing.selectedDays,
+        base_price: pricing.basePrice,
+        discount_rate: pricing.discountRate,
+        discount_amount: pricing.discountAmount,
+        final_price: pricing.finalPrice,
+        purchase_date: null,
+        expiry_date: null,
       })
       .select()
       .single()
@@ -423,7 +438,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Database error creating subscription.' }, { status: 500 })
     }
 
-    const serviceDescription = `IELTS Prep ${plan} plan`
+    const serviceDescription = `IELTS Prep ${selectedDays}-day access`
     const now = new Date()
     const serviceDate = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(
       2,
