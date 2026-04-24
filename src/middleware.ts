@@ -53,6 +53,7 @@ const PROD_CSP = [
 ].join('; ');
 
 const RATE_LIMIT_RULES = [
+  { prefix: '/api/ai-tutor', limit: 60, windowMs: 60_000 },
   { prefix: '/api/billing/lenco', limit: 25, windowMs: 60_000 },
   { prefix: '/api/session', limit: 30, windowMs: 60_000 },
   { prefix: '/api/tts', limit: 20, windowMs: 60_000 },
@@ -211,7 +212,7 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const protectedRoutes = ['/dashboard', '/speaking', '/writing', '/feedback', '/onboarding', '/admin'];
+  const protectedRoutes = ['/dashboard', '/ai-tutor', '/speaking', '/writing', '/feedback', '/onboarding', '/admin'];
   const isProtectedRoute = protectedRoutes.some((route) => path.startsWith(route));
 
   if (isProtectedRoute && !user) {

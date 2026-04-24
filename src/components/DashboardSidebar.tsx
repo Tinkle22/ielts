@@ -4,6 +4,7 @@ import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
+  Bot,
   CreditCard,
   Home,
   LineChart,
@@ -23,6 +24,7 @@ type NavItem = {
 
 const practiceItems: NavItem[] = [
   { icon: Home, label: 'Home', href: '/dashboard' },
+  { icon: Bot, label: 'AI Tutor', href: '/ai-tutor' },
   { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
   { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
   { icon: Sparkles, label: 'Tips', href: '/dashboard/speaking-tips' },
@@ -36,6 +38,7 @@ const accountItems: NavItem[] = [
 
 const mobileItems: NavItem[] = [
   { icon: Home, label: 'Home', href: '/dashboard' },
+  { icon: Bot, label: 'Tutor', href: '/ai-tutor' },
   { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
   { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
   { icon: MessageSquare, label: 'Messages', href: '/dashboard/messages' },
