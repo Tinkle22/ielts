@@ -6,10 +6,10 @@ import { usePathname } from 'next/navigation'
 import {
   Bot,
   CreditCard,
+  Headphones,
   Home,
   LineChart,
   LogOut,
-  MessageSquare,
   Mic,
   PenTool,
   Sparkles,
@@ -31,7 +31,7 @@ const practiceItems: NavItem[] = [
 ]
 
 const accountItems: NavItem[] = [
-  { icon: MessageSquare, label: 'Messages', href: '/dashboard/messages' },
+  { icon: Headphones, label: 'Contact Support', href: '/dashboard/support' },
   { icon: LineChart, label: 'History', href: '/dashboard/history' },
   { icon: CreditCard, label: 'Subscription', href: '/dashboard/subscription' },
 ]
@@ -41,7 +41,7 @@ const mobileItems: NavItem[] = [
   { icon: Bot, label: 'Tutor', href: '/ai-tutor' },
   { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
   { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
-  { icon: MessageSquare, label: 'Messages', href: '/dashboard/messages' },
+  { icon: Headphones, label: 'Support', href: '/dashboard/support' },
   { icon: CreditCard, label: 'Plan', href: '/dashboard/subscription' },
 ]
 

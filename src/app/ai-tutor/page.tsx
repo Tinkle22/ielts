@@ -1,13 +1,11 @@
-﻿"use client"
+"use client"
 
 import React, { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   AudioLines,
-  Bot,
   CalendarClock,
   CheckCircle2,
-  ClipboardCheck,
   Loader2,
   Lock,
   Mic,
@@ -15,7 +13,6 @@ import {
   RefreshCcw,
   Square,
   Sparkles,
-  Target,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/Button'
@@ -101,33 +98,243 @@ const MAX_VOICE_RECORDING_SECONDS = 180
 
 const CHAT_MODE_GUIDE: Record<
   ChatMode,
-  { label: string; purpose: string; expectedOutput: string; tokenHint: string }
+  {
+    label: string
+    icon: string
+    purpose: string
+    expectedOutput: string
+    tokenHint: string
+    placeholder: string
+    quickActions: { label: string; prompt: string }[]
+  }
 > = {
   guided_lecture: {
-    label: 'Live lecture mode',
-    purpose: 'Best for guided teaching with explanation, examples, and practice prompts.',
-    expectedOutput: 'Tutor teaches and asks you to respond.',
-    tokenHint: '1 token per turn',
+    label: 'Live Lecture',
+    icon: '🎓',
+    purpose: 'Guided teaching with explanation, examples and a practice prompt.',
+    expectedOutput: 'Tutor teaches a concept then asks you to respond.',
+    tokenHint: '1 token / turn',
+    placeholder: 'Reply to your tutor… (⌘↵ to send)',
+    quickActions: [
+      {
+        label: "Start today's lesson",
+        prompt:
+          "Start today's interactive lesson. Teach one core IELTS speaking or writing concept relevant to my plan, show a clear example, then ask me to respond.",
+      },
+      {
+        label: 'Give me a drill',
+        prompt:
+          'Give me a timed IELTS speaking drill — state the topic, give me 1 minute to think, then tell me what to focus on in my answer.',
+      },
+      {
+        label: 'Vocabulary boost',
+        prompt:
+          'Teach me 5 high-scoring IELTS vocabulary words or collocations relevant to my weak areas. Show each in an example sentence and ask me to use one.',
+      },
+      {
+        label: 'Band 7 model answer',
+        prompt:
+          "Show me a Band 7 model answer for today's topic. Annotate it with what makes each part strong, then ask me to attempt my own version.",
+      },
+    ],
   },
   follow_up: {
-    label: 'Ask follow-up question',
-    purpose: 'Use when something from the lesson is unclear.',
-    expectedOutput: 'Short direct clarification.',
-    tokenHint: '1 token per turn',
+    label: 'Follow-up',
+    icon: '💬',
+    purpose: 'Ask about anything from the lesson you found unclear or want more depth on.',
+    expectedOutput: 'Short, direct clarification or deeper explanation.',
+    tokenHint: '1 token / turn',
+    placeholder: 'What part of the lesson needs more explanation?',
+    quickActions: [
+      {
+        label: 'Why did I lose marks?',
+        prompt:
+          'Look at my last response and explain specifically why it would lose marks in IELTS. Be direct and precise.',
+      },
+      {
+        label: 'Give me a better example',
+        prompt:
+          'Give me a stronger example of what you just taught. Make it Band 8-level and explain the key differences from a weaker answer.',
+      },
+      {
+        label: 'Simplify this concept',
+        prompt:
+          "Explain the last concept again but simpler — like I'm hearing it for the first time. Use an analogy if it helps.",
+      },
+    ],
   },
   explain_weakness: {
-    label: 'Explain my weakness',
-    purpose: 'Get targeted coaching on one weak area.',
-    expectedOutput: 'Root-cause explanation + correction strategy.',
-    tokenHint: '1 token per turn',
+    label: 'Weakness Coach',
+    icon: '🎯',
+    purpose: 'Deep dive into one of your identified weak areas for root-cause coaching.',
+    expectedOutput: 'Root-cause analysis + a concrete correction strategy.',
+    tokenHint: '1 token / turn',
+    placeholder: 'Tell me which weakness to focus on, or I\'ll pick your top one…',
+    quickActions: [
+      {
+        label: 'Coach my top weakness',
+        prompt:
+          'Based on my profile, pick my single biggest IELTS weakness and give me a root-cause explanation of why it hurts my score, then a step-by-step correction strategy.',
+      },
+      {
+        label: 'Coherence & cohesion fix',
+        prompt:
+          'Explain exactly how coherence and cohesion issues affect IELTS Writing band scores. Give me 3 specific techniques I can apply immediately.',
+      },
+      {
+        label: 'Fluency & pronunciation',
+        prompt:
+          'Break down my speaking fluency weaknesses. What common patterns cause Band 5-6 speakers to stall, and what are the fastest fixes?',
+      },
+      {
+        label: 'Lexical resource boost',
+        prompt:
+          'My lexical resource is limiting my score. Give me a targeted coaching session on upgrading my word choices — include common mistakes and high-scoring alternatives.',
+      },
+    ],
   },
   revise_today_tasks: {
-    label: "Revise today's tasks",
-    purpose: 'Rebuild your speaking/writing tasks for today.',
-    expectedOutput: 'Updated task list for the same day.',
-    tokenHint: '1 token per turn',
+    label: 'Revise Tasks',
+    icon: '🔄',
+    purpose: "Rebuild or swap today's tasks if they don't fit your current energy or schedule.",
+    expectedOutput: 'A revised task list with adjusted focus for today.',
+    tokenHint: '1 token / turn',
+    placeholder: "Tell me what's not working with today's tasks…",
+    quickActions: [
+      {
+        label: 'Shorter tasks please',
+        prompt:
+          "Today's tasks feel too long. Give me shorter, sharper 10-minute versions of each task that still hit the same learning goals.",
+      },
+      {
+        label: 'Focus on speaking only',
+        prompt:
+          "Revise today's plan to be speaking-only. Replace any writing tasks with equivalent speaking drills targeting the same skills.",
+      },
+      {
+        label: 'Focus on writing only',
+        prompt:
+          "Revise today's plan to be writing-only. Replace any speaking tasks with writing exercises targeting the same skills.",
+      },
+      {
+        label: 'Make it harder',
+        prompt:
+          "Today's tasks feel too easy. Upgrade each one to a Band 7+ challenge level. Keep the same focus areas but increase the difficulty.",
+      },
+    ],
   },
 }
+
+/** Renders AI markdown-style text into styled JSX elements */
+function formatMessage(content: string): React.ReactNode {
+  const lines = content.split('\n')
+  const nodes: React.ReactNode[] = []
+  let i = 0
+
+  const parseInline = (text: string): React.ReactNode => {
+    // Bold **text**
+    const parts = text.split(/(\*\*[^*]+\*\*)/g)
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return <strong key={idx} className="font-semibold text-slate-900">{part.slice(2, -2)}</strong>
+      }
+      return part
+    })
+  }
+
+  while (i < lines.length) {
+    const line = lines[i]
+
+    // Horizontal rule
+    if (/^---+$/.test(line.trim())) {
+      nodes.push(<hr key={i} className="my-3 border-blue-100" />)
+      i++
+      continue
+    }
+
+    // H2 heading ##
+    if (line.startsWith('## ')) {
+      nodes.push(
+        <p key={i} className="mt-3 mb-1 text-[11px] font-bold uppercase tracking-widest text-blue-600">
+          {line.slice(3)}
+        </p>
+      )
+      i++
+      continue
+    }
+
+    // H3 heading ###
+    if (line.startsWith('### ')) {
+      nodes.push(
+        <p key={i} className="mt-2 mb-0.5 text-xs font-bold text-slate-700">
+          {line.slice(4)}
+        </p>
+      )
+      i++
+      continue
+    }
+
+    // Bullet list item
+    if (/^[-*] /.test(line)) {
+      const bullets: string[] = []
+      while (i < lines.length && /^[-*] /.test(lines[i])) {
+        bullets.push(lines[i].replace(/^[-*] /, ''))
+        i++
+      }
+      nodes.push(
+        <ul key={`ul-${i}`} className="my-1.5 space-y-1 pl-3">
+          {bullets.map((b, bi) => (
+            <li key={bi} className="flex gap-2 text-sm">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400" />
+              <span>{parseInline(b)}</span>
+            </li>
+          ))}
+        </ul>
+      )
+      continue
+    }
+
+    // Numbered list item
+    if (/^\d+\.\s/.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && /^\d+\.\s/.test(lines[i])) {
+        items.push(lines[i].replace(/^\d+\.\s/, ''))
+        i++
+      }
+      nodes.push(
+        <ol key={`ol-${i}`} className="my-1.5 space-y-1 pl-4">
+          {items.map((item, ii) => (
+            <li key={ii} className="flex gap-2 text-sm">
+              <span className="shrink-0 font-semibold text-blue-500">{ii + 1}.</span>
+              <span>{parseInline(item)}</span>
+            </li>
+          ))}
+        </ol>
+      )
+      continue
+    }
+
+    // Blank line — skip
+    if (line.trim() === '') {
+      if (nodes.length > 0) {
+        nodes.push(<div key={`gap-${i}`} className="h-1.5" />)
+      }
+      i++
+      continue
+    }
+
+    // Regular paragraph
+    nodes.push(
+      <p key={i} className="text-sm leading-relaxed">
+        {parseInline(line)}
+      </p>
+    )
+    i++
+  }
+
+  return <>{nodes}</>
+}
+
 
 export default function AITutorPage() {
   const { user, loading: authLoading } = useAuth()
@@ -502,6 +709,135 @@ export default function AITutorPage() {
   const assessmentProgressPercent =
     assessmentTotal > 0 ? Math.min(Math.round((assessmentCurrent / assessmentTotal) * 100), 100) : 0
 
+  // ── PHASE 1: Personalization test (first-time only) ──────────────────────
+  if (!data.assessment.completed) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50 px-4 py-12">
+        <div className="w-full max-w-xl">
+          <div className="mb-8 text-center">
+            <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 shadow-lg shadow-blue-200">
+              <Sparkles className="h-7 w-7 text-white" />
+            </span>
+            <h1 className="mt-5 text-3xl font-bold tracking-tight text-slate-900">Personalization Test</h1>
+            <p className="mt-2 text-sm text-slate-600">
+              Answer a few quick questions so your AI tutor can build a plan tailored to your goals and weak areas.
+            </p>
+          </div>
+
+          {actionError ? (
+            <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+              {actionError}
+            </div>
+          ) : null}
+          {actionSuccess ? (
+            <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+              {actionSuccess}
+            </div>
+          ) : null}
+
+          <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-100">
+            <div className="mb-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">Progress</p>
+                <p className="text-xs font-semibold text-slate-600">{assessmentCurrent}/{assessmentTotal}</p>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 transition-all duration-500"
+                  style={{ width: `${assessmentProgressPercent}%` }}
+                />
+              </div>
+            </div>
+
+            <p className="text-base font-semibold text-slate-900">
+              {currentQuestion?.prompt ?? 'Loading question...'}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Share honest, concise answers — this shapes your entire study plan.
+            </p>
+
+            <form onSubmit={handleAssessmentSubmit} className="mt-5 space-y-3">
+              <input
+                value={assessmentInput}
+                onChange={(event) => setAssessmentInput(event.target.value)}
+                placeholder="Type your answer..."
+                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-900 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                disabled={assessmentLoading}
+                autoFocus
+              />
+              <Button
+                type="submit"
+                className="h-11 w-full whitespace-nowrap"
+                disabled={assessmentLoading || !assessmentInput.trim()}
+              >
+                {assessmentLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {assessmentLoading ? 'Saving...' : 'Next'}
+              </Button>
+            </form>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ── PHASE 2: Assessment done — generate plan ─────────────────────────────
+  if (!data.latestPlan) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-indigo-50 px-4 py-12">
+        <div className="w-full max-w-xl text-center">
+          <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 shadow-lg shadow-indigo-200">
+            <CalendarClock className="h-7 w-7 text-white" />
+          </span>
+          <h1 className="mt-5 text-3xl font-bold tracking-tight text-slate-900">You're all set!</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            Your personalization is complete. Generate your day-by-day study plan to unlock your AI tutor.
+          </p>
+
+          {actionError ? (
+            <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+              {actionError}
+            </div>
+          ) : null}
+          {actionSuccess ? (
+            <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+              {actionSuccess}
+            </div>
+          ) : null}
+
+          {data.profile?.target_band ? (
+            <div className="mx-auto mt-6 max-w-sm rounded-2xl border border-indigo-100 bg-white p-5 text-left shadow-lg shadow-indigo-50">
+              <p className="text-xs font-semibold uppercase tracking-[0.11em] text-indigo-600">Your Profile</p>
+              <p className="mt-2 text-sm text-slate-700">
+                <span className="font-semibold">Target Band:</span> {data.profile.target_band}
+              </p>
+              {data.profile.current_estimated_band ? (
+                <p className="mt-1 text-sm text-slate-700">
+                  <span className="font-semibold">Current Level:</span> Band {data.profile.current_estimated_band}
+                </p>
+              ) : null}
+              {(data.profile.main_weaknesses ?? []).length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(data.profile.main_weaknesses ?? []).map((w) => (
+                    <span key={w} className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">{w}</span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <Button
+            className="mt-8 h-12 w-full max-w-sm whitespace-nowrap text-base"
+            onClick={handleGeneratePlan}
+            disabled={planLoading}
+          >
+            {planLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <CalendarClock className="h-5 w-5" />}
+            {planLoading ? 'Generating your plan...' : 'Generate My Personalized Plan'}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   const hasPlan = Boolean(data.latestPlan)
   const hasLessonStarted = lessonMessages.length > 0
   const workflowSteps = [
@@ -588,81 +924,58 @@ export default function AITutorPage() {
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-6 sm:px-6">
-        <section className="surface-card rounded-3xl border-blue-100 p-5 sm:p-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.11em] text-blue-700">Tutor Tokens</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">
-                {data.tokens ? `${data.tokens.tokens_remaining}/${data.tokens.daily_token_limit}` : '--'}
-              </p>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-blue-100">
-                <div
-                  className="h-full rounded-full bg-linear-to-r from-blue-500 to-indigo-600 transition-all duration-500"
-                  style={{ width: `${tokenUsagePercent}%` }}
-                />
-              </div>
-              <p className="mt-2 text-xs text-blue-800">
-                {data.tokens ? `${tokensUsed} used today (${tokenUsagePercent}%)` : 'Token usage unavailable'}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">Plan Duration</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">
-                {data.subscription?.selected_days ?? '--'} days
-              </p>
-              <p className="mt-2 text-xs text-slate-600">
-                Personalized coaching intensity adjusts to your purchased duration.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">Expiry</p>
-              <p className="mt-1 text-lg font-semibold text-slate-900">
-                {data.subscription?.expiry_date
-                  ? new Date(data.subscription.expiry_date).toLocaleDateString()
-                  : '--'}
-              </p>
-              <p className="mt-2 text-xs text-slate-600">Your tutor remains active until your access expires.</p>
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-2xl border border-slate-200 bg-white/70 p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">What To Do Next</p>
-            <p className="mt-1 text-base font-semibold text-slate-900">{nextAction.title}</p>
-            <p className="mt-1 text-sm text-slate-600">{nextAction.detail}</p>
-          </div>
-        </section>
-
-        <section className="surface-card rounded-3xl border-slate-200 p-5 sm:p-6">
-          <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">Tutor Workflow</p>
-          <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {workflowSteps.map((step, index) => (
+      <main className="mx-auto grid w-full max-w-6xl gap-5 px-4 pt-4 sm:px-6">
+        {/* ── Slim info bar ─────────────────────────────────────────────────────── */}
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5">
+          {/* Tokens */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-500">Tokens</span>
+            <span className="text-xs font-semibold text-slate-800">
+              {data.tokens ? `${data.tokens.tokens_remaining}/${data.tokens.daily_token_limit}` : '--'}
+            </span>
+            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
               <div
+                className="h-full rounded-full bg-blue-500 transition-all duration-500"
+                style={{ width: `${tokenUsagePercent}%` }}
+              />
+            </div>
+          </div>
+          <span className="text-slate-200">|</span>
+          {/* Plan */}
+          <span className="text-xs text-slate-500">
+            Plan: <span className="font-semibold text-slate-800">{data.subscription?.selected_days ?? '--'} days</span>
+          </span>
+          <span className="text-slate-200">|</span>
+          {/* Expiry */}
+          <span className="text-xs text-slate-500">
+            Expires:{' '}
+            <span className="font-semibold text-slate-800">
+              {data.subscription?.expiry_date
+                ? new Date(data.subscription.expiry_date).toLocaleDateString()
+                : '--'}
+            </span>
+          </span>
+          {data.latestPlan ? (
+            <>
+              <span className="text-slate-200">|</span>
+              <span className="text-xs text-slate-500">
+                Plan: <span className="font-semibold text-slate-800">{data.latestPlan.title}</span>
+              </span>
+            </>
+          ) : null}
+          {/* Workflow dots */}
+          <div className="ml-auto flex items-center gap-1.5">
+            {workflowSteps.map((step) => (
+              <span
                 key={step.key}
-                className={`rounded-2xl border p-4 transition ${
-                  step.active
-                    ? 'border-blue-300 bg-blue-50/70'
-                    : step.done
-                    ? 'border-emerald-200 bg-emerald-50/70'
-                    : 'border-slate-200 bg-slate-50'
+                title={`${step.label}: ${step.done ? 'Done' : step.active ? 'Active' : 'Upcoming'}`}
+                className={`h-2 w-2 rounded-full ${
+                  step.done ? 'bg-emerald-500' : step.active ? 'bg-blue-500' : 'bg-slate-200'
                 }`}
-              >
-                <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">
-                  Step {index + 1}
-                </p>
-                <p className="mt-1 text-sm font-semibold text-slate-900">{step.label}</p>
-                <p className="mt-1 text-xs text-slate-600">{step.description}</p>
-                <p
-                  className={`mt-2 text-xs font-semibold ${
-                    step.done ? 'text-emerald-700' : step.active ? 'text-blue-700' : 'text-slate-500'
-                  }`}
-                >
-                  {step.done ? 'Completed' : step.active ? 'Current focus' : 'Upcoming'}
-                </p>
-              </div>
+              />
             ))}
           </div>
-        </section>
+        </div>
 
         {actionError ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
@@ -715,306 +1028,180 @@ export default function AITutorPage() {
               </div>
             ) : null}
 
-            <section className="grid gap-6 lg:grid-cols-2">
-              <article className="surface-card rounded-3xl p-6">
-                <div className="mb-4 flex items-center gap-2">
-                  <Bot className="h-5 w-5 text-blue-600" />
-                  <h2 className="text-lg font-semibold tracking-tight text-slate-900">Tutor Introduction</h2>
-                </div>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  I&apos;ll guide your Speaking and Writing prep day-by-day, focusing on your biggest score blockers and the fastest path to your target band.
-                </p>
-                <p className="mt-3 text-sm font-medium text-blue-700">
-                  {data.profile?.current_estimated_band
-                    ? `Current estimated level: Band ${data.profile.current_estimated_band}`
-                    : 'Current estimated level will be refined during assessment.'}
-                </p>
-              </article>
 
-              <article className="surface-card rounded-3xl p-6">
-                <div className="mb-4 flex items-center gap-2">
-                  <Target className="h-5 w-5 text-indigo-600" />
-                  <h2 className="text-lg font-semibold tracking-tight text-slate-900">Assessment Status</h2>
-                </div>
-                <p className="text-sm text-slate-600">
-                  {data.assessment.completed
-                    ? 'Assessment complete. Your tutor plan is personalized.'
-                    : 'Complete your assessment to unlock a personalized plan.'}
-                </p>
-                {!data.assessment.completed ? (
-                  <form onSubmit={handleAssessmentSubmit} className="mt-4 space-y-3">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">
-                          Assessment Progress
-                        </p>
-                        <p className="text-xs font-semibold text-slate-600">
-                          {assessmentCurrent}/{assessmentTotal}
-                        </p>
-                      </div>
-                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
-                        <div
-                          className="h-full rounded-full bg-linear-to-r from-indigo-500 to-blue-500 transition-all duration-500"
-                          style={{ width: `${assessmentProgressPercent}%` }}
-                        />
-                      </div>
-                    </div>
-                    <p className="text-sm font-medium text-slate-800">
-                      {currentQuestion?.prompt ?? 'Assessment complete.'}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Share concise real answers so your plan matches your exam timeline and weak areas.
-                    </p>
-                    <input
-                      value={assessmentInput}
-                      onChange={(event) => setAssessmentInput(event.target.value)}
-                      placeholder="Type your answer..."
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                      disabled={assessmentLoading}
-                    />
-                    <Button
-                      type="submit"
-                      className="h-10 whitespace-nowrap"
-                      disabled={assessmentLoading}
-                    >
-                      {assessmentLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                      Save Answer
-                    </Button>
-                  </form>
-                ) : null}
-                <div className="mt-4">
-                  <Button
-                    className="h-10 whitespace-nowrap"
-                    onClick={handleGeneratePlan}
-                    disabled={planLoading || exhausted || !data.assessment.completed}
-                  >
-                    {planLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />}
-                    Generate Personalized Plan
-                  </Button>
-                  <p className="mt-2 text-xs text-slate-600">
-                    {data.assessment.completed
-                      ? 'Ready to generate your personalized day-by-day tutor plan.'
-                      : 'Finish the assessment first to unlock plan generation.'}
-                  </p>
-                </div>
-              </article>
-            </section>
 
-            <section className="grid gap-6 lg:grid-cols-2">
-              <article className="surface-card rounded-3xl p-6">
-                <div className="mb-3 flex items-center gap-2">
-                  <ClipboardCheck className="h-5 w-5 text-emerald-600" />
-                  <h2 className="text-lg font-semibold tracking-tight text-slate-900">Personalized Plan Summary</h2>
-                </div>
-                <p className="mb-3 text-xs text-slate-600">
-                  This is your strategy blueprint. Use it to understand the focus areas behind each daily lesson.
-                </p>
-                {data.latestPlan ? (
-                  <>
-                    <p className="text-base font-semibold text-slate-900">{data.latestPlan.title}</p>
-                    <p className="mt-2 text-sm text-slate-600">{data.latestPlan.summary}</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {(data.latestPlan.priority_areas ?? []).map((area) => (
-                        <span
-                          key={area}
-                          className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700"
-                        >
-                          {area}
-                        </span>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-sm text-slate-600">
-                    Your plan will appear here after assessment and plan generation.
-                  </p>
-                )}
-              </article>
+            {/* ── Interactive Lesson Studio (full width) ─────────────────────────── */}
+            <section className="surface-card rounded-3xl p-6">
+              {/* Header row */}
+              <div className="mb-3 flex items-center gap-2">
+                <MessageSquare className="h-5 w-5 text-violet-600" />
+                <h2 className="text-lg font-semibold tracking-tight text-slate-900">Interactive Lesson Studio</h2>
+              </div>
 
-              <article className="surface-card rounded-3xl p-6">
-                <div className="mb-3 flex items-center gap-2">
-                  <MessageSquare className="h-5 w-5 text-violet-600" />
-                  <h2 className="text-lg font-semibold tracking-tight text-slate-900">Interactive Lesson Studio</h2>
-                </div>
-                <div className="space-y-3">
-                  <select
-                    value={chatMode}
-                    onChange={(event) => {
-                      const nextMode = event.target.value as ChatMode
-                      setChatMode(nextMode)
-                      if (nextMode !== 'guided_lecture') {
+              {/* Mode tabs */}
+              <div className="mb-4 flex flex-wrap gap-2">
+                {(Object.entries(CHAT_MODE_GUIDE) as [ChatMode, typeof CHAT_MODE_GUIDE[ChatMode]][]).map(([key, guide]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setChatMode(key)
+                      if (key !== 'guided_lecture') {
                         setLastVoiceTranscript('')
+                        if (isVoiceRecording) stopVoiceRecording()
+                      }
+                    }}
+                    disabled={chatLoading || exhausted}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                      chatMode === key
+                        ? 'bg-violet-600 text-white shadow-sm'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:border-violet-300 hover:text-violet-700'
+                    } disabled:opacity-40`}
+                  >
+                    <span>{guide.icon}</span>
+                    {guide.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Mode context strip */}
+              <div className="mb-4 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3">
+                <p className="text-xs text-slate-600">{selectedModeGuide.purpose}</p>
+                <p className="mt-1 text-[11px] text-slate-400">{selectedModeGuide.tokenHint} · Output: {selectedModeGuide.expectedOutput}</p>
+              </div>
+
+              {/* Mode-specific quick action chips */}
+              <div className="mb-4 flex flex-wrap gap-2">
+                {selectedModeGuide.quickActions.map((action) => (
+                  <Button
+                    key={action.label}
+                    variant="outline"
+                    size="small"
+                    className="h-8 whitespace-nowrap text-xs"
+                    onClick={() => void handleTutorChat(action.prompt)}
+                    disabled={chatLoading || exhausted}
+                  >
+                    {action.label}
+                  </Button>
+                ))}
+              </div>
+
+              {/* Chat message area */}
+              <div className="mb-4 min-h-56 space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                {lessonMessages.length === 0 ? (
+                  <div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 text-center">
+                    <MessageSquare className="h-8 w-8 text-slate-300" />
+                    <p className="text-sm font-medium text-slate-500">Your lesson conversation will appear here</p>
+                    <p className="text-xs text-slate-400">Use a Quick Action above to begin, or type a message below.</p>
+                  </div>
+                ) : (
+                  lessonMessages.map((message) => (
+                    <div
+                      key={message.id}
+                      className={`max-w-[88%] rounded-2xl px-4 py-3 ${
+                        message.role === 'assistant'
+                          ? 'mr-auto border border-blue-100 bg-blue-50 text-blue-900'
+                          : 'ml-auto border border-violet-100 bg-violet-50 text-slate-800'
+                      }`}
+                    >
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest opacity-50">
+                        {message.role === 'assistant' ? 'AI Tutor' : 'You'}
+                      </p>
+                      {message.role === 'assistant'
+                        ? formatMessage(message.content)
+                        : <p className="text-sm leading-relaxed">{message.content}</p>
+                      }
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Voice transcript preview (shows only when a transcript is captured) */}
+              {lastVoiceTranscript ? (
+                <div className="mb-3 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5">
+                  <AudioLines className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
+                  <p className="text-xs text-slate-700">
+                    <span className="font-semibold text-slate-900">Voice transcript: </span>
+                    {lastVoiceTranscript}
+                  </p>
+                  <button
+                    onClick={() => void handleTutorChat(lastVoiceTranscript)}
+                    disabled={chatLoading || exhausted || voiceTranscribing}
+                    className="ml-auto shrink-0 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    Send
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Input bar — textarea + mic icon + send button */}
+              <div className="rounded-2xl border border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
+                <textarea
+                  value={chatInput}
+                  onChange={(event) => setChatInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canSendLessonReply) {
+                      void handleTutorChat()
+                    }
+                  }}
+                  rows={3}
+                  placeholder={selectedModeGuide.placeholder}
+                  className="w-full resize-none rounded-t-2xl bg-transparent px-4 pt-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                  disabled={chatLoading || exhausted}
+                />
+                {/* Toolbar row */}
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2">
+                  {/* Mic button — embedded in the input bar */}
+                  {chatMode === 'guided_lecture' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
                         if (isVoiceRecording) {
                           stopVoiceRecording()
+                        } else {
+                          void startVoiceRecording()
                         }
-                      }
-                    }}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                    disabled={chatLoading || exhausted}
-                  >
-                    <option value="guided_lecture">Live lecture mode</option>
-                    <option value="follow_up">Ask follow-up question</option>
-                    <option value="explain_weakness">Explain my weakness</option>
-                    <option value="revise_today_tasks">Revise today&apos;s tasks</option>
-                  </select>
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">
-                      Selected Mode
-                    </p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">{selectedModeGuide.label}</p>
-                    <p className="mt-1 text-xs text-slate-600">{selectedModeGuide.purpose}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Output: {selectedModeGuide.expectedOutput} | Cost: {selectedModeGuide.tokenHint}
-                    </p>
-                  </div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">Quick Actions</p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      size="small"
-                      className="h-9 whitespace-nowrap"
-                      onClick={() =>
-                        void handleTutorChat(
-                          "Start today's interactive lesson. Teach one core speaking or writing concept, show an example, then ask me to respond."
-                        )
-                      }
-                      disabled={chatLoading || exhausted}
+                      }}
+                      disabled={chatLoading || exhausted || voiceTranscribing}
+                      title={isVoiceRecording ? 'Stop recording' : 'Start voice recording'}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-xl transition ${
+                        isVoiceRecording
+                          ? 'bg-rose-100 text-rose-600 hover:bg-rose-200'
+                          : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                      } disabled:opacity-40`}
                     >
-                      Start Today&apos;s Lesson
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="small"
-                      className="h-9 whitespace-nowrap"
-                      onClick={() =>
-                        void handleTutorChat(
-                          'Give me a quick IELTS drill from today and then challenge me with one follow-up question.'
-                        )
-                      }
-                      disabled={chatLoading || exhausted}
-                    >
-                      Give Me A Drill
-                    </Button>
-                  </div>
-                  {chatMode === 'guided_lecture' ? (
-                    <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-blue-900">Voice Speaking Practice</p>
-                        <span className="text-xs font-semibold text-blue-700">
-                          {isVoiceRecording ? `Recording ${formatVoiceTime(voiceSeconds)}` : 'Ready'}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-blue-800/90">
-                        Speak your answer naturally, then send the transcript to continue the lesson like a live speaking class.
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {!isVoiceRecording ? (
-                          <Button
-                            variant="outline"
-                            size="small"
-                            className="h-9 whitespace-nowrap border-blue-300 bg-white text-blue-800 hover:bg-blue-100"
-                            onClick={() => {
-                              void startVoiceRecording()
-                            }}
-                            disabled={chatLoading || exhausted || voiceTranscribing}
-                          >
-                            {voiceTranscribing ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Mic className="h-4 w-4" />
-                            )}
-                            {voiceTranscribing ? 'Transcribing...' : 'Start Speaking'}
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="small"
-                            className="h-9 whitespace-nowrap border-rose-300 bg-white text-rose-700 hover:bg-rose-50"
-                            onClick={stopVoiceRecording}
-                            disabled={voiceTranscribing}
-                          >
-                            <Square className="h-4 w-4" />
-                            Stop Recording
-                          </Button>
-                        )}
-                        {lastVoiceTranscript ? (
-                          <Button
-                            size="small"
-                            className="h-9 whitespace-nowrap"
-                            onClick={() => {
-                              void handleTutorChat(lastVoiceTranscript)
-                            }}
-                            disabled={chatLoading || exhausted || voiceTranscribing}
-                          >
-                            <AudioLines className="h-4 w-4" />
-                            Send Voice Reply
-                          </Button>
-                        ) : null}
-                      </div>
-                      {lastVoiceTranscript ? (
-                        <p className="mt-3 rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-slate-700">
-                          <span className="font-semibold text-slate-900">Transcript:</span> {lastVoiceTranscript}
-                        </p>
-                      ) : null}
-                    </div>
+                      {voiceTranscribing ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : isVoiceRecording ? (
+                        <Square className="h-4 w-4" />
+                      ) : (
+                        <Mic className="h-4 w-4" />
+                      )}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+
+                  {/* Recording timer badge */}
+                  {isVoiceRecording ? (
+                    <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+                      ● {formatVoiceTime(voiceSeconds)}
+                    </span>
+                  ) : voiceTranscribing ? (
+                    <span className="text-xs text-slate-500">Transcribing…</span>
                   ) : null}
-                  <div className="max-h-72 space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
-                    {lessonMessages.length === 0 ? (
-                      <div className="space-y-2 text-sm text-slate-600">
-                        <p className="font-medium text-slate-800">How this lesson works:</p>
-                        <p>1. Start a lesson or drill from Quick Actions.</p>
-                        <p>2. Read the tutor explanation and answer back.</p>
-                        <p>3. Use voice practice in Live lecture mode for speaking drills.</p>
-                      </div>
-                    ) : (
-                      lessonMessages.map((message) => (
-                        <div
-                          key={message.id}
-                          className={`max-w-[92%] rounded-2xl px-3 py-2.5 text-sm leading-relaxed ${
-                            message.role === 'assistant'
-                              ? 'mr-auto border border-blue-100 bg-blue-50 text-blue-900'
-                              : 'ml-auto border border-slate-200 bg-white text-slate-800'
-                          }`}
-                        >
-                          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                            {message.role === 'assistant' ? 'AI Tutor' : 'You'}
-                          </p>
-                          <p className="whitespace-pre-wrap">{message.content}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">
-                      Your Reply
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      Respond with one clear answer. The tutor will adapt the next teaching step from your reply.
-                    </p>
-                  </div>
-                  <textarea
-                    value={chatInput}
-                    onChange={(event) => setChatInput(event.target.value)}
-                    rows={3}
-                    placeholder="Reply to the tutor to continue the lesson..."
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                    disabled={chatLoading || exhausted}
-                  />
+
+                  {/* Send button */}
                   <Button
-                    className="h-10 whitespace-nowrap"
-                    onClick={() => {
-                      void handleTutorChat()
-                    }}
+                    className="ml-auto h-8 whitespace-nowrap px-4 text-sm"
+                    onClick={() => void handleTutorChat()}
                     disabled={!canSendLessonReply}
                   >
                     {chatLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    Send Lesson Reply
+                    Send
                   </Button>
-                  {!chatInput.trim() ? (
-                    <p className="text-xs text-slate-500">Type or record a response to continue the lesson.</p>
-                  ) : null}
                 </div>
-              </article>
+              </div>
             </section>
 
             <section className="grid gap-6 lg:grid-cols-3">
