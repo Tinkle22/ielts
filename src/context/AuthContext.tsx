@@ -10,6 +10,8 @@ import { getSiteUrl } from '@/lib/utils';
 export interface Profile {
   id: string;
   email: string | null;
+  full_name: string | null;
+  avatar_url: string | null;
   target_band: string | null;
   created_at: string;
   role?: 'user' | 'admin';

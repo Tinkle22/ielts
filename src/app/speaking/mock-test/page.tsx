@@ -130,23 +130,43 @@ function SpeakingMockTestContent() {
 
     const p1 = p1s[Math.floor(Math.random() * p1s.length)];
     const p2 = p2s[Math.floor(Math.random() * p2s.length)];
-    // Try to find a P3 related to P2 title if possible, else random
     let p3 = p3s.find(q => q.title === p2.title);
     if (!p3) p3 = p3s[Math.floor(Math.random() * p3s.length)];
 
-    setTestQuestions({ part1: p1, part2: p2, part3: p3 });
+    // Simulate real IELTS Part 1 intro questions in a logical order
+    const starterTitles = ["Work and Studies", "Hometown", "Home", "Studies", "Work"];
+    const starter = p1s.find(q => starterTitles.some(t => q.title?.includes(t))) || p1s[0];
+    const secondary = p1s.find(q => q.id !== starter.id) || p1s[Math.floor(Math.random() * p1s.length)];
+
+    const part1Questions = [
+      "Good morning. My name is Max. Can you tell me your full name, please?",
+      "And what can I call you?",
+      "Thank you. And where are you from?",
+      "Can I see your identification, please?",
+      `Thank you. Now, in this first part, I'd like to ask you some questions about yourself. Let's talk about ${starter.title || 'your daily life'}. ${starter.questions[0] || 'What do you do?'}`,
+      ...(starter.questions.slice(1, 3) || []),
+      `Now let's move on to talk about ${secondary.title || 'another topic'}. ${secondary.questions[0] || 'How do you spend your weekends?'}`,
+      ...(secondary.questions.slice(1, 3) || [])
+    ];
+
+    const part1WithIntro = {
+      ...p1,
+      questions: part1Questions
+    };
+
+    setTestQuestions({ part1: part1WithIntro, part2: p2, part3: p3 });
     setStage('part1_intro');
     
-    speak("Hello. My name is Max, and I'll be your examiner for this speaking mock test. The test has three parts. Let's begin with Part 1. I'm going to ask you some questions about yourself.", () => {
+    speak("Good day. This is the speaking component of the International English Language Testing System. The examiner is Max. The candidate is " + (profile?.full_name || "a student") + ". We will now begin Part 1.", () => {
         setStage('part1_asking');
-        askP1Question(0, p1);
+        askP1Question(0, part1WithIntro);
     });
   };
 
   // --- Part 1 Logic ---
   const askP1Question = (index: number, p1Data?: SpeakingQuestion) => {
     const data = p1Data || testQuestions.part1;
-    if (!data || index >= data.questions.length || index >= 4) { // Limit to 4 questions for mock test
+    if (!data || index >= data.questions.length || index >= 12) { // Increased limit for full Part 1
         startPart2();
         return;
     }
@@ -347,11 +367,16 @@ function SpeakingMockTestContent() {
 
     // 3. Natural transition
     if (part === 1) {
-        const acknowledgments = ["Okay.", "I see.", "Thank you."];
-        const ack = acknowledgments[Math.floor(Math.random() * acknowledgments.length)];
-        speak(ack, () => {
+        if (p1Index < 3) {
+            // Rapid fire for identity check
             askP1Question(p1Index + 1);
-        });
+        } else {
+            const acknowledgments = ["Okay.", "I see.", "Thank you.", "Right."];
+            const ack = acknowledgments[Math.floor(Math.random() * acknowledgments.length)];
+            speak(ack, () => {
+                askP1Question(p1Index + 1);
+            });
+        }
     } else if (part === 2) {
         speak("Thank you.", () => {
             startPart3();

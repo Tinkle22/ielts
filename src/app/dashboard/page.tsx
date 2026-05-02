@@ -309,8 +309,8 @@ export default function DashboardPage() {
   const { user, profile, signOut, supabase, loading: authLoading } = useAuth()
   const router = useRouter()
 
-  const displayName = (profile as any)?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Scholar'
-  const targetBand = (profile as any)?.target_band || '7.0'
+  const displayName = profile?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Scholar'
+  const targetBand = profile?.target_band || '7.0'
 
   const [stats, setStats] = useState<DashboardStats>({
     overallBand: '0.0',
