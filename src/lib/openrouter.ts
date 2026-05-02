@@ -125,7 +125,12 @@ export const evaluateSpeaking = async (transcript: string, targetBand: string, t
     throw new Error('OPENROUTER_API_KEY is not defined');
   }
 
-  const partContext = part ? `You are evaluating IELTS Speaking Part ${part}.` : '';
+  let partContext = '';
+  if (part === 'all' || part === 'full') {
+    partContext = 'You are evaluating a FULL IELTS Speaking Mock Test (Parts 1, 2, and 3).';
+  } else if (part) {
+    partContext = `You are evaluating IELTS Speaking Part ${part}.`;
+  }
 
   const systemPrompt = `You are an official IELTS speaking examiner.
 ${partContext}

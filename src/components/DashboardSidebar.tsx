@@ -13,6 +13,7 @@ import {
   Mic,
   PenTool,
   Sparkles,
+  Target,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 
@@ -27,6 +28,7 @@ const practiceItems: NavItem[] = [
   { icon: Bot, label: 'AI Tutor', href: '/ai-tutor' },
   { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
   { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
+  { icon: Target, label: 'Mock Test', href: '/speaking/mock-test' },
   { icon: Sparkles, label: 'Tips', href: '/dashboard/speaking-tips' },
 ]
 
@@ -41,8 +43,8 @@ const mobileItems: NavItem[] = [
   { icon: Bot, label: 'Tutor', href: '/ai-tutor' },
   { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
   { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
+  { icon: Target, label: 'Mock', href: '/speaking/mock-test' },
   { icon: Headphones, label: 'Support', href: '/dashboard/support' },
-  { icon: CreditCard, label: 'Plan', href: '/dashboard/subscription' },
 ]
 
 const isItemActive = (pathname: string, href: string) => {

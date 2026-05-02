@@ -45,8 +45,8 @@ export default function SpeakingHubPage() {
       description: 'Complete a full IELTS Speaking test simulation with all three parts.',
       duration: '11-14 mins',
       icon: GraduationCap,
-      href: '/dashboard/speaking/mock',
-      available: false,
+      href: '/speaking/mock-test',
+      available: true,
       color: 'bg-orange-50 text-orange-600',
     },
   ];
