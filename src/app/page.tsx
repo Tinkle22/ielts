@@ -433,7 +433,7 @@ export default function Home() {
               <span className="font-bold text-slate-900">IELTS PREP</span>
             </div>
             <div className="text-sm text-slate-500">
-              © {new Date().getFullYear()} IELTS PREP. All rights reserved.
+              ï¿½ {new Date().getFullYear()} IELTS PREP. All rights reserved.
             </div>
             <div className="flex gap-6 text-sm text-slate-500">
               <Link href="/privacy-policy" className="hover:text-slate-900">Privacy</Link>

@@ -92,8 +92,8 @@ export default function TermsAndConditionsPage() {
               </li>
               <li>
                 You must notify us immediately of any unauthorized use of your account at{' '}
-                <a href="mailto:support@ieltsprep.app" className="text-primary hover:underline">
-                  support@ieltsprep.app
+                <a href="mailto:support@easyidea.space" className="text-primary hover:underline">
+                  support@easyidea.space
                 </a>
                 .
               </li>
@@ -203,8 +203,8 @@ export default function TermsAndConditionsPage() {
             </p>
             <address className="not-italic bg-slate-50 rounded-xl p-5 border border-slate-200 mt-4">
               <strong className="block text-slate-900 mb-1">IELTS PREP Support</strong>
-              <a href="mailto:support@ieltsprep.app" className="text-primary hover:underline">
-                support@ieltsprep.app
+              <a href="mailto:support@easyidea.space" className="text-primary hover:underline">
+                support@easyidea.space
               </a>
             </address>
           </Section>

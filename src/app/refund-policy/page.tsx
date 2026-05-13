@@ -124,8 +124,8 @@ export default function RefundPolicyPage() {
             <ol>
               <li>
                 Email us at{' '}
-                <a href="mailto:support@ieltsprep.app" className="text-primary hover:underline">
-                  support@ieltsprep.app
+                <a href="mailto:support@easyidea.space" className="text-primary hover:underline">
+                  support@easyidea.space
                 </a>{' '}
                 with the subject line <strong>&quot;Refund Request&quot;</strong>.
               </li>
@@ -170,8 +170,8 @@ export default function RefundPolicyPage() {
             </p>
             <p>
               Please contact{' '}
-              <a href="mailto:support@ieltsprep.app" className="text-primary hover:underline">
-                support@ieltsprep.app
+              <a href="mailto:support@easyidea.space" className="text-primary hover:underline">
+                support@easyidea.space
               </a>{' '}
               and include a description of the issue and any relevant screenshots or error messages.
             </p>
