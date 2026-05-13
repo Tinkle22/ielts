@@ -59,8 +59,8 @@ export default function PrivacyPolicyPage() {
             <p>
               IELTS PREP is an AI-powered IELTS preparation platform. For any privacy-related
               enquiries, please contact us at{' '}
-              <a href="mailto:privacy@ieltsprep.app" className="text-primary hover:underline">
-                privacy@ieltsprep.app
+              <a href="mailto:support@easyidea.space" className="text-primary hover:underline">
+                support@easyidea.space
               </a>
               .
             </p>
@@ -187,8 +187,8 @@ export default function PrivacyPolicyPage() {
             </ul>
             <p>
               To exercise any of these rights, contact us at{' '}
-              <a href="mailto:privacy@ieltsprep.app" className="text-primary hover:underline">
-                privacy@ieltsprep.app
+              <a href="mailto:support@easyidea.space" className="text-primary hover:underline">
+                support@easyidea.space
               </a>
               . We will respond within 30 days.
             </p>
@@ -222,8 +222,8 @@ export default function PrivacyPolicyPage() {
             <p>For any privacy-related questions or requests:</p>
             <address className="not-italic bg-slate-50 rounded-xl p-5 border border-slate-200 mt-4">
               <strong className="block text-slate-900 mb-1">IELTS PREP — Privacy Team</strong>
-              <a href="mailto:privacy@ieltsprep.app" className="text-primary hover:underline">
-                privacy@ieltsprep.app
+              <a href="mailto:support@easyidea.space" className="text-primary hover:underline">
+                support@easyidea.space
               </a>
             </address>
           </Section>
