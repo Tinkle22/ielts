@@ -1,4 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
+/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -433,12 +433,12 @@ export default function Home() {
               <span className="font-bold text-slate-900">IELTS PREP</span>
             </div>
             <div className="text-sm text-slate-500">
-              © {new Date().getFullYear()} IELTS PREP. All rights reserved.
+              � {new Date().getFullYear()} IELTS PREP. All rights reserved.
             </div>
             <div className="flex gap-6 text-sm text-slate-500">
-              <a href="#" className="hover:text-slate-900">Privacy</a>
-              <a href="#" className="hover:text-slate-900">Terms</a>
-              <a href="#" className="hover:text-slate-900">Contact</a>
+              <Link href="/privacy-policy" className="hover:text-slate-900">Privacy</Link>
+              <Link href="/terms-and-conditions" className="hover:text-slate-900">Terms</Link>
+              <Link href="/refund-policy" className="hover:text-slate-900">Refunds</Link>
             </div>
           </div>
         </footer>
