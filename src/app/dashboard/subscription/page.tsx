@@ -154,6 +154,7 @@ function SubscriptionContent() {
     type: 'success' | 'error' | 'warning'
     text: string
   } | null>(null)
+  const [pendingReference, setPendingReference] = useState<string | null>(null)
   const verifyInFlightRef = useRef(false)
 
   const [showCancelDialog, setShowCancelDialog] = useState(false)
@@ -241,7 +242,7 @@ function SubscriptionContent() {
   )
 
   const verifyPayment = useCallback(
-    async (transactionToken: string) => {
+    async (referenceId: string) => {
       if (verifyInFlightRef.current) return
       verifyInFlightRef.current = true
       setVerifying(true)
@@ -250,28 +251,47 @@ function SubscriptionContent() {
         const response = await fetch('/api/billing/lenco', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'verify', transactionToken }),
+          body: JSON.stringify({ action: 'verify', referenceId }),
         })
 
         const payload = await response.json()
         const verification = payload?.data as
-          | { status?: string; normalizedStatus?: string; subscriptionActivated?: boolean }
+          | {
+              status?: string
+              normalizedStatus?: string
+              subscriptionActivated?: boolean
+              pending?: boolean
+              explanation?: string
+              referenceId?: string
+            }
           | undefined
 
         if (!response.ok) {
+          setPendingReference(null)
           setVerifyMessage({ type: 'error', text: payload.error || 'Payment verification failed.' })
         } else if (verification?.subscriptionActivated) {
+          setPendingReference(null)
           setVerifyMessage({ type: 'success', text: 'Payment confirmed. Your subscription is now active.' })
           await reload()
+        } else if (verification?.pending) {
+          const nextReference = verification.referenceId || referenceId
+          const providerStatus = verification?.status || verification?.normalizedStatus || 'pending'
+          setPendingReference(nextReference)
+          setVerifyMessage({
+            type: 'warning',
+            text: verification.explanation || `Payment is still pending with Lipila (status: ${providerStatus}).`,
+          })
         } else {
+          setPendingReference(null)
           const providerStatus = verification?.status || verification?.normalizedStatus || 'unknown'
           setVerifyMessage({
             type: 'error',
-            text: `Payment is not yet confirmed by provider (status: ${providerStatus}).`,
+            text: verification?.explanation || `Payment is not confirmed by provider (status: ${providerStatus}).`,
           })
         }
       } catch (verificationError) {
         console.error('Verification failed', verificationError)
+        setPendingReference(null)
         setVerifyMessage({ type: 'error', text: 'An error occurred while verifying payment.' })
       } finally {
         verifyInFlightRef.current = false
@@ -282,13 +302,16 @@ function SubscriptionContent() {
     [reload, router]
   )
 
-  const transactionToken =
-    searchParams.get('TransToken') || searchParams.get('TransactionToken')
+  const paymentReference =
+    searchParams.get('referenceId') ||
+    searchParams.get('lipilaReference') ||
+    searchParams.get('TransToken') ||
+    searchParams.get('TransactionToken')
 
   useEffect(() => {
-    if (!user || !transactionToken) return
-    void verifyPayment(transactionToken)
-  }, [transactionToken, user, verifyPayment])
+    if (!user || !paymentReference) return
+    void verifyPayment(paymentReference)
+  }, [paymentReference, user, verifyPayment])
 
   const handleCancelConfirm = async () => {
     setCancelling(true)
@@ -438,9 +461,23 @@ function SubscriptionContent() {
       <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-6 sm:px-6">
         {verifyMessage ? (
           <div className={`rounded-2xl border px-4 py-3 ${alertColorClasses[verifyMessage.type]}`}>
-            <div className="flex items-center gap-2 text-sm font-medium">
-              {alertIcons[verifyMessage.type]}
-              <span>{verifyMessage.text}</span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                {alertIcons[verifyMessage.type]}
+                <span>{verifyMessage.text}</span>
+              </div>
+              {pendingReference ? (
+                <Button
+                  variant="outline"
+                  size="small"
+                  className="h-9 whitespace-nowrap border-current bg-transparent"
+                  onClick={() => void verifyPayment(pendingReference)}
+                  disabled={verifying}
+                >
+                  {verifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
+                  Check Again
+                </Button>
+              ) : null}
             </div>
           </div>
         ) : null}

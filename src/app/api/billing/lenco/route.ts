@@ -2,64 +2,68 @@ import { NextResponse } from 'next/server'
 import { getServerSupabase } from '@/lib/adminGuard'
 import { calculateDayPricing, computeExpiryDate, MAX_STUDY_DAYS, MIN_STUDY_DAYS } from '@/lib/dayPricing'
 
-const DPO_DEFAULT_API_URL = 'https://secure.3gdirectpay.com/API/v6/'
-const DPO_DEFAULT_CHECKOUT_BASE_URL = 'https://secure.3gdirectpay.com/payv3.php'
-
-const PAYMENT_CONFIRMED_STATUSES = new Set(['PAID', 'COMPLETE', 'COMPLETED', 'APPROVED', 'SUCCESS'])
+const LIPILA_DEFAULT_API_BASE_URL = 'https://api.lipila.dev'
+const PAYMENT_CONFIRMED_STATUSES = new Set(['SUCCESSFUL', 'SUCCESS', 'PAID', 'COMPLETE', 'COMPLETED', 'APPROVED'])
+const PAYMENT_PENDING_STATUSES = new Set(['PENDING', 'PROCESSING', 'IN_PROGRESS', 'INITIATED'])
 const SUPPORTED_CURRENCIES = new Set(['USD', 'ZMW'])
 
+type BillingAction = 'create' | 'verify' | 'cancel'
+type PaymentMethod = 'mobile_money' | 'card'
+
 type BillingRequestBody = {
-  action?: 'create' | 'verify' | 'cancel'
+  action?: BillingAction
   currency?: string
   plan?: string
   selectedDays?: number
   redirectUrl?: string
   backUrl?: string
   transactionToken?: string
+  referenceId?: string
+  paymentMethod?: PaymentMethod
   customer?: {
+    fullName?: string
     firstName?: string
     lastName?: string
     email?: string
     phone?: string
     address?: string
     city?: string
-    state?: string
     postalCode?: string
     country?: string
   }
 }
 
 type BillingConfig = {
-  apiUrl: string
-  checkoutBaseUrl: string
-  companyToken: string
-  serviceType: string
+  apiBaseUrl: string
+  apiKey: string
   callbackBaseUrl: string
 }
 
-const extractXmlTag = (xml: string, tag: string) => {
-  const regex = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i')
-  const match = xml.match(regex)
-  return match ? match[1].trim() : null
+type CustomerInput = {
+  fullName: string
+  email: string
+  phone: string
+  address: string
+  city: string
+  postalCode: string
+  country: string
 }
 
-const escapeXml = (value: string) =>
-  value.replace(/[<>&'\"]/g, (char) => {
-    switch (char) {
-      case '<':
-        return '&lt;'
-      case '>':
-        return '&gt;'
-      case '&':
-        return '&amp;'
-      case "'":
-        return '&apos;'
-      case '"':
-        return '&quot;'
-      default:
-        return char
-    }
-  })
+type LipilaResponsePayload = {
+  referenceId?: string
+  amount?: number | string
+  currency?: string
+  accountNumber?: string
+  status?: string
+  paymentType?: string
+  type?: string
+  ipAddress?: string
+  identifier?: string
+  externalId?: string
+  message?: string
+  cardRedirectionUrl?: string
+  error?: string
+}
 
 const isLocalOrPrivateHost = (host: string) => {
   const hostname = host.trim().toLowerCase()
@@ -75,7 +79,7 @@ const isLocalOrPrivateHost = (host: string) => {
 
 const toTrimmedString = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
-const sanitizeErrorMessage = (message: string | null | undefined, fallback: string) => {
+const sanitizeMessage = (message: string | null | undefined, fallback: string) => {
   const cleaned = toTrimmedString(message)
   if (!cleaned) return fallback
   return cleaned.slice(0, 240)
@@ -91,7 +95,7 @@ const requireEnv = (name: string) => {
 
 const resolvePublicCallbackBaseUrl = () => {
   const candidates = [
-    process.env.DPO_CALLBACK_BASE_URL,
+    process.env.LIPILA_CALLBACK_BASE_URL,
     process.env.SITE_URL,
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
@@ -120,21 +124,12 @@ const getBillingConfig = (): BillingConfig => {
     throw new Error('Missing valid public callback base URL for payment provider callbacks')
   }
 
-  const companyToken = requireEnv('DPO_COMPANY_TOKEN')
-  const serviceType = requireEnv('DPO_SERVICE_TYPE')
-
-  const apiUrl = process.env.DPO_API_URL?.trim() || DPO_DEFAULT_API_URL
-  const checkoutBaseUrl = process.env.DPO_CHECKOUT_BASE_URL?.trim() || DPO_DEFAULT_CHECKOUT_BASE_URL
-
-  // Validate URLs at startup of request to fail fast on bad configuration.
-  new URL(apiUrl)
-  new URL(checkoutBaseUrl)
+  const apiBaseUrl = process.env.LIPILA_API_BASE_URL?.trim() || LIPILA_DEFAULT_API_BASE_URL
+  new URL(apiBaseUrl)
 
   return {
-    apiUrl,
-    checkoutBaseUrl,
-    companyToken,
-    serviceType,
+    apiBaseUrl,
+    apiKey: requireEnv('LIPILA_API_KEY'),
     callbackBaseUrl,
   }
 }
@@ -142,6 +137,13 @@ const getBillingConfig = (): BillingConfig => {
 const normalizePlan = (value: string): 'oneoff' | null => {
   const normalized = value.trim().toLowerCase()
   return normalized === 'oneoff' ? 'oneoff' : null
+}
+
+const normalizePaymentMethod = (value: string): PaymentMethod | null => {
+  const normalized = value.trim().toLowerCase().replace('-', '_')
+  if (normalized === 'mobile_money') return 'mobile_money'
+  if (normalized === 'card') return 'card'
+  return null
 }
 
 const parseSelectedDays = (value: unknown) => {
@@ -178,14 +180,108 @@ const buildSafeCallbackUrl = (providedUrl: string | undefined, callbackBaseUrl: 
     throw new Error('Invalid callback protocol')
   }
 
-  // Enforce provider callbacks to our configured public origin only.
   return new URL(`${parsed.pathname}${parsed.search}${parsed.hash}`, base).toString()
 }
 
-const buildCheckoutUrl = (checkoutBaseUrl: string, token: string) => {
-  const url = new URL(checkoutBaseUrl)
-  url.searchParams.set('ID', token)
+const appendQueryParams = (targetUrl: string, params: Record<string, string>) => {
+  const url = new URL(targetUrl)
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value)
+  }
   return url.toString()
+}
+
+const getReferenceId = () => `IELTS${Date.now()}${Math.floor(Math.random() * 1000)}`.replace(/[^a-zA-Z0-9]/g, '')
+
+const splitCustomerName = (customer: BillingRequestBody['customer'], fallbackEmail: string) => {
+  const explicitFirstName = toTrimmedString(customer?.firstName)
+  const explicitLastName = toTrimmedString(customer?.lastName)
+  if (explicitFirstName && explicitLastName) {
+    return { firstName: explicitFirstName, lastName: explicitLastName }
+  }
+
+  const fullName = toTrimmedString(customer?.fullName)
+  if (fullName) {
+    const parts = fullName.split(/\s+/).filter(Boolean)
+    if (parts.length >= 2) {
+      return { firstName: parts[0], lastName: parts.slice(1).join(' ') }
+    }
+    return { firstName: fullName, lastName: 'Customer' }
+  }
+
+  const emailPrefix = fallbackEmail.split('@')[0]?.trim() || 'Customer'
+  return { firstName: emailPrefix, lastName: 'Customer' }
+}
+
+const getCustomerInput = (customer: BillingRequestBody['customer'], fallbackEmail: string): CustomerInput => {
+  const { firstName, lastName } = splitCustomerName(customer, fallbackEmail)
+  const fullName = toTrimmedString(customer?.fullName) || `${firstName} ${lastName}`.trim()
+
+  return {
+    fullName,
+    email: toTrimmedString(customer?.email) || fallbackEmail,
+    phone: toTrimmedString(customer?.phone),
+    address: toTrimmedString(customer?.address),
+    city: toTrimmedString(customer?.city),
+    postalCode: toTrimmedString(customer?.postalCode),
+    country: toTrimmedString(customer?.country).toUpperCase() || 'ZM',
+  }
+}
+
+const buildProviderHeaders = (config: BillingConfig) => ({
+  accept: 'application/json',
+  'Content-Type': 'application/json',
+  'x-api-key': config.apiKey,
+})
+
+const getProviderErrorMessage = (payload: LipilaResponsePayload | null, fallback: string) =>
+  sanitizeMessage(payload?.message || payload?.error, fallback)
+
+const callLipila = async (
+  config: BillingConfig,
+  path: string,
+  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> }
+) => {
+  const url = new URL(path, config.apiBaseUrl).toString()
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      ...buildProviderHeaders(config),
+      ...(init.headers ?? {}),
+    },
+    cache: 'no-store',
+  })
+
+  const payload = (await response.json().catch(() => null)) as LipilaResponsePayload | null
+  return { response, payload }
+}
+
+const updateProviderState = async (
+  supabase: Awaited<ReturnType<typeof getServerSupabase>>,
+  subscriptionId: string,
+  userId: string,
+  values: {
+    providerStatus?: string | null
+    providerIdentifier?: string | null
+    providerMessage?: string | null
+    providerPaymentType?: string | null
+    providerReference?: string | null
+    providerVerifiedAt?: string | null
+  }
+) => {
+  await supabase
+    .from('subscriptions')
+    .update({
+      provider_status: values.providerStatus ?? null,
+      provider_identifier: values.providerIdentifier ?? null,
+      provider_message: values.providerMessage ?? null,
+      provider_payment_type: values.providerPaymentType ?? null,
+      provider_reference: values.providerReference ?? null,
+      provider_verified_at: values.providerVerifiedAt ?? null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', subscriptionId)
+    .eq('user_id', userId)
 }
 
 export async function POST(request: Request) {
@@ -211,8 +307,6 @@ export async function POST(request: Request) {
 
     const config = getBillingConfig()
 
-    // ── CANCEL ──────────────────────────────────────────────────────────────
-    // Marks the subscription to not renew. It stays active until end_date.
     if (action === 'cancel') {
       const { data: sub, error: subLookupError } = await supabase
         .from('subscriptions')
@@ -263,66 +357,63 @@ export async function POST(request: Request) {
     }
 
     if (action === 'verify') {
-      const transactionToken = toTrimmedString(body.transactionToken)
-      if (!transactionToken || !/^[A-Za-z0-9\-]{6,120}$/.test(transactionToken)) {
-        return NextResponse.json({ error: 'Transaction token is required.' }, { status: 400 })
+      const referenceId = toTrimmedString(body.referenceId || body.transactionToken)
+      if (!referenceId || !/^[A-Za-z0-9._:-]{6,120}$/.test(referenceId)) {
+        return NextResponse.json({ error: 'Payment reference is required.' }, { status: 400 })
       }
 
-      const verifyXml = `<?xml version="1.0" encoding="utf-8"?><API3G><Request>verifyToken</Request><CompanyToken>${escapeXml(
-        config.companyToken
-      )}</CompanyToken><TransactionToken>${escapeXml(transactionToken)}</TransactionToken></API3G>`
+      const { data: subData, error: subscriptionLookupError } = await supabase
+        .from('subscriptions')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('transaction_token', referenceId)
+        .maybeSingle()
 
-      const verifyResponse = await fetch(config.apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/xml',
-          Accept: 'application/xml',
-          'User-Agent': 'IELTSPrepBilling/1.0',
-          'Cache-Control': 'no-store',
-        },
-        body: verifyXml,
-        cache: 'no-store',
+      if (subscriptionLookupError) {
+        console.error('Failed to find subscription for verification:', subscriptionLookupError)
+        return NextResponse.json({ error: 'Could not locate the subscription for this payment.' }, { status: 500 })
+      }
+
+      if (!subData) {
+        return NextResponse.json({ error: 'No matching payment record was found.' }, { status: 404 })
+      }
+
+      const { response, payload } = await callLipila(
+        config,
+        `/api/v1/collections/check-status?referenceId=${encodeURIComponent(referenceId)}`,
+        { method: 'GET' }
+      )
+
+      const status = toTrimmedString(payload?.status)
+      const normalizedStatus = status.toUpperCase()
+      const explanation = getProviderErrorMessage(payload, 'Verification completed.')
+
+      if (!response.ok || !status) {
+        await updateProviderState(supabase, subData.id, user.id, {
+          providerStatus: status || null,
+          providerIdentifier: toTrimmedString(payload?.identifier) || null,
+          providerMessage: explanation,
+          providerPaymentType: toTrimmedString(payload?.paymentType) || null,
+          providerReference: toTrimmedString(payload?.referenceId) || referenceId,
+          providerVerifiedAt: new Date().toISOString(),
+        })
+
+        return NextResponse.json({ error: explanation }, { status: response.status || 400 })
+      }
+
+      const isPaidStatus = PAYMENT_CONFIRMED_STATUSES.has(normalizedStatus)
+      const isPendingStatus = PAYMENT_PENDING_STATUSES.has(normalizedStatus)
+
+      await updateProviderState(supabase, subData.id, user.id, {
+        providerStatus: status,
+        providerIdentifier: toTrimmedString(payload?.identifier) || null,
+        providerMessage: explanation,
+        providerPaymentType: toTrimmedString(payload?.paymentType) || null,
+        providerReference: toTrimmedString(payload?.referenceId) || referenceId,
+        providerVerifiedAt: new Date().toISOString(),
       })
 
-      const verifyText = await verifyResponse.text()
-      const result = extractXmlTag(verifyText, 'Result')
-      const explanation = extractXmlTag(verifyText, 'ResultExplanation')
-      const status = extractXmlTag(verifyText, 'TransactionStatus')
-      const normalizedStatus = status?.trim().toUpperCase() ?? ''
-      const transactionAmount = extractXmlTag(verifyText, 'TransactionAmount')
-      const transactionCurrency = extractXmlTag(verifyText, 'TransactionCurrency')
-
-      if (!verifyResponse.ok || !result) {
-        return NextResponse.json(
-          { error: sanitizeErrorMessage(explanation, 'Verification failed.') },
-          { status: 400 }
-        )
-      }
-
-      // DPO's authoritative paid signal is Result === '000'.
-      // TransactionStatus is not always populated in sandbox / certain transaction types.
-      const isPaidStatus = result === '000' || PAYMENT_CONFIRMED_STATUSES.has(normalizedStatus)
-
       if (isPaidStatus) {
-        const { data: subData, error: subscriptionLookupError } = await supabase
-          .from('subscriptions')
-          .select('*')
-          .eq('user_id', user.id)
-          .eq('transaction_token', transactionToken)
-          .single()
-
-        if (subscriptionLookupError) {
-          console.error('Failed to find subscription for verified payment:', subscriptionLookupError)
-          return NextResponse.json({ error: 'Could not locate the subscription for this payment.' }, { status: 500 })
-        }
-
-        if (!subData) {
-          return NextResponse.json(
-            { error: 'Payment was verified, but no matching subscription record was found.' },
-            { status: 404 }
-          )
-        }
-
         const now = new Date()
         const selectedDays = Number.isInteger(subData.selected_days) ? Number(subData.selected_days) : null
         const endDate =
@@ -371,13 +462,15 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         data: {
-          result,
           status,
           normalizedStatus,
           subscriptionActivated: isPaidStatus,
-          explanation: sanitizeErrorMessage(explanation, 'Verification completed.'),
-          amount: transactionAmount,
-          currency: transactionCurrency,
+          pending: !isPaidStatus && isPendingStatus,
+          explanation,
+          amount: payload?.amount ?? null,
+          currency: toTrimmedString(payload?.currency) || null,
+          paymentType: toTrimmedString(payload?.paymentType) || null,
+          referenceId: toTrimmedString(payload?.referenceId) || referenceId,
         },
       })
     }
@@ -385,6 +478,11 @@ export async function POST(request: Request) {
     const plan = normalizePlan(toTrimmedString(body.plan))
     if (!plan) {
       return NextResponse.json({ error: 'A valid one-time plan is required.' }, { status: 400 })
+    }
+
+    const paymentMethod = normalizePaymentMethod(toTrimmedString(body.paymentMethod))
+    if (!paymentMethod) {
+      return NextResponse.json({ error: 'Select a valid payment method.' }, { status: 400 })
     }
 
     const selectedDays = parseSelectedDays(body.selectedDays)
@@ -402,13 +500,33 @@ export async function POST(request: Request) {
 
     const pricing = calculateDayPricing(selectedDays)
     const amount = pricing.finalPrice
-    const email = user.email || ''
+    const customer = getCustomerInput(body.customer, user.email || '')
 
-    const redirectUrl = buildSafeCallbackUrl(body.redirectUrl, config.callbackBaseUrl, '/dashboard/subscription')
-    const backUrl = buildSafeCallbackUrl(body.backUrl, config.callbackBaseUrl, '/#pricing')
+    if (!customer.phone) {
+      return NextResponse.json({ error: 'Phone number is required.' }, { status: 400 })
+    }
 
-    const reference = `IELTS${plan}${Date.now()}${Math.floor(Math.random() * 1000)}`.replace(/[^a-zA-Z0-9]/g, '')
-    const pendingToken = `pending:${reference}`
+    if (paymentMethod === 'card') {
+      if (!customer.fullName || !customer.email || !customer.address || !customer.city || !customer.postalCode || !customer.country) {
+        return NextResponse.json(
+          { error: 'Card checkout requires full name, email, address, city, postal code, and country.' },
+          { status: 400 }
+        )
+      }
+    }
+
+    const redirectBaseUrl = buildSafeCallbackUrl(body.redirectUrl, config.callbackBaseUrl, '/dashboard/subscription')
+    const backBaseUrl = buildSafeCallbackUrl(body.backUrl, config.callbackBaseUrl, '/#pricing')
+    const referenceId = getReferenceId()
+    const callbackQuery = {
+      referenceId,
+      paymentMethod,
+    }
+    const redirectUrl = appendQueryParams(redirectBaseUrl, callbackQuery)
+    const backUrl = appendQueryParams(backBaseUrl, callbackQuery)
+
+    const { firstName, lastName } = splitCustomerName(body.customer, customer.email)
+    const serviceDescription = `IELTS Prep ${selectedDays}-day access`
 
     const { data: newSub, error: dbError } = await supabase
       .from('subscriptions')
@@ -418,8 +536,8 @@ export async function POST(request: Request) {
         status: 'pending',
         amount,
         currency: selectedCurrency,
-        transaction_token: pendingToken,
-        customer_email: email,
+        transaction_token: referenceId,
+        customer_email: customer.email || user.email || null,
         recurring_enabled: false,
         recurring_status: null,
         selected_days: pricing.selectedDays,
@@ -429,6 +547,12 @@ export async function POST(request: Request) {
         final_price: pricing.finalPrice,
         purchase_date: null,
         expiry_date: null,
+        payment_provider: 'lipila',
+        payment_method: paymentMethod,
+        provider_reference: referenceId,
+        provider_status: 'Pending',
+        provider_message: 'Awaiting payment confirmation.',
+        provider_payment_type: paymentMethod === 'card' ? 'Card' : 'MobileMoney',
       })
       .select()
       .single()
@@ -438,80 +562,94 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Database error creating subscription.' }, { status: 500 })
     }
 
-    const serviceDescription = `IELTS Prep ${selectedDays}-day access`
-    const now = new Date()
-    const serviceDate = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(
-      2,
-      '0'
-    )} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    const requestPath = paymentMethod === 'card' ? '/api/v1/collections/card' : '/api/v1/collections/mobile-money'
+    const requestBody =
+      paymentMethod === 'card'
+        ? {
+            customerInfo: {
+              firstName,
+              lastName,
+              phoneNumber: customer.phone,
+              city: customer.city,
+              country: customer.country,
+              address: customer.address,
+              zip: customer.postalCode,
+              email: customer.email,
+            },
+            collectionRequest: {
+              referenceId,
+              amount,
+              narration: serviceDescription,
+              accountNumber: customer.phone,
+              currency: selectedCurrency,
+              backUrl,
+              redirectUrl,
+            },
+          }
+        : {
+            referenceId,
+            amount,
+            narration: serviceDescription,
+            accountNumber: customer.phone,
+            currency: selectedCurrency,
+            ...(customer.email ? { email: customer.email } : {}),
+          }
 
-    const createXml = `<?xml version="1.0" encoding="utf-8"?>
-<API3G>
-  <CompanyToken>${escapeXml(config.companyToken)}</CompanyToken>
-  <Request>createToken</Request>
-  <Transaction>
-    <PaymentAmount>${amount.toFixed(2)}</PaymentAmount>
-    <PaymentCurrency>${escapeXml(selectedCurrency)}</PaymentCurrency>
-    <CompanyRef>${escapeXml(reference)}</CompanyRef>
-    <RedirectURL>${escapeXml(redirectUrl)}</RedirectURL>
-    <BackURL>${escapeXml(backUrl)}</BackURL>
-    <CompanyRefUnique>0</CompanyRefUnique>
-    <PTL>5</PTL>
-  </Transaction>
-  <Services>
-    <Service>
-      <ServiceType>${escapeXml(config.serviceType)}</ServiceType>
-      <ServiceDescription>${escapeXml(serviceDescription)}</ServiceDescription>
-      <ServiceDate>${escapeXml(serviceDate)}</ServiceDate>
-    </Service>
-  </Services>
-</API3G>`
-
-    const response = await fetch(config.apiUrl, {
+    const { response, payload } = await callLipila(config, requestPath, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/xml',
-        Accept: 'application/xml',
-        'User-Agent': 'IELTSPrepBilling/1.0',
-        'Cache-Control': 'no-store',
-      },
-      body: createXml,
-      cache: 'no-store',
+      body: JSON.stringify(requestBody),
     })
 
-    const responseText = await response.text()
-    const result = extractXmlTag(responseText, 'Result')
-    const explanation = extractXmlTag(responseText, 'ResultExplanation')
-    const token = extractXmlTag(responseText, 'TransToken') ?? extractXmlTag(responseText, 'TransactionToken')
-    const cloudFrontBlocked = response.status === 403 && /cloudfront|request blocked/i.test(responseText)
-
-    if (!response.ok || !result || result !== '000' || !token) {
+    if (!response.ok) {
       await supabase.from('subscriptions').delete().eq('id', newSub.id)
 
       return NextResponse.json(
         {
-          error: cloudFrontBlocked
-            ? 'Payment provider blocked the request. Ensure callback URLs use a public HTTPS domain (not localhost).'
-            : sanitizeErrorMessage(explanation, 'Payment initiation failed.'),
-          result: result ?? 'unknown',
+          error: getProviderErrorMessage(payload, 'Payment initiation failed.'),
         },
-        { status: 400 }
+        { status: response.status || 400 }
       )
     }
 
+    const providerStatus = toTrimmedString(payload?.status) || 'Pending'
+    const providerReference = toTrimmedString(payload?.referenceId) || referenceId
+    const providerIdentifier = toTrimmedString(payload?.identifier) || null
+    const providerPaymentType =
+      toTrimmedString(payload?.paymentType) || (paymentMethod === 'card' ? 'Card' : 'MobileMoney')
+    const providerMessage = sanitizeMessage(payload?.message, 'Payment request created.')
+    const paymentUrl = toTrimmedString(payload?.cardRedirectionUrl) || null
+
     const { error: updateTokenError } = await supabase
       .from('subscriptions')
-      .update({ transaction_token: token })
+      .update({
+        payment_provider: 'lipila',
+        payment_method: paymentMethod,
+        transaction_token: referenceId,
+        provider_reference: providerReference,
+        provider_status: providerStatus,
+        provider_identifier: providerIdentifier,
+        provider_message: providerMessage,
+        provider_payment_type: providerPaymentType,
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', newSub.id)
       .eq('user_id', user.id)
 
     if (updateTokenError) {
-      console.error('Failed to persist provider transaction token:', updateTokenError)
+      console.error('Failed to persist Lipila payment metadata:', updateTokenError)
       return NextResponse.json({ error: 'Could not finalize payment setup.' }, { status: 500 })
     }
 
-    const paymentUrl = buildCheckoutUrl(config.checkoutBaseUrl, token)
-    return NextResponse.json({ data: { token, paymentUrl } })
+    return NextResponse.json({
+      data: {
+        referenceId,
+        paymentMethod,
+        paymentUrl,
+        status: providerStatus,
+        identifier: providerIdentifier,
+        message: providerMessage,
+      },
+    })
   } catch (error: unknown) {
     console.error('Billing route error:', error)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })

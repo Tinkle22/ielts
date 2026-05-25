@@ -8,7 +8,7 @@ import { CtaButton } from '@/components/ui/CtaButton';
 import { Check, Star, Mic, FileText, BarChart2, ArrowRight, Shield, Zap, Globe, LayoutDashboard, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabaseClient';
-import { DurationPricingModule } from '@/components/pricing/DurationPricingModule';
+import { CheckoutFormDetails, DurationPricingModule } from '@/components/pricing/DurationPricingModule';
 import { DayPricingBreakdown } from '@/lib/dayPricing';
 
 const fadeInUp = {
@@ -27,7 +27,7 @@ const staggerContainer = {
 };
 
 export default function Home() {
-  const { user, loading } = useAuth();
+  const { user, profile, loading } = useAuth();
   const [activeAccess, setActiveAccess] = useState<{
     planId: string | null
     selectedDays: number | null
@@ -73,15 +73,23 @@ export default function Home() {
     })();
   }, [user]);
 
-  const handleContinueToPayment = (selectedDays: number, pricing: DayPricingBreakdown) => {
+  const handleContinueToPayment = (
+    selectedDays: number,
+    pricing: DayPricingBreakdown,
+    details: CheckoutFormDetails
+  ) => {
     if (!user) {
       window.location.href = '/login';
       return;
     }
-    void startDpoCheckout(selectedDays, pricing);
+    void startLipilaCheckout(selectedDays, pricing, details);
   };
 
-  const startDpoCheckout = async (selectedDays: number, _pricing: DayPricingBreakdown) => {
+  const startLipilaCheckout = async (
+    selectedDays: number,
+    _pricing: DayPricingBreakdown,
+    details: CheckoutFormDetails
+  ) => {
     if (!user) return;
     
     setCheckoutLoading(true);
@@ -95,26 +103,38 @@ export default function Home() {
           plan: 'oneoff',
           selectedDays,
           currency: 'USD',
+          paymentMethod: details.paymentMethod,
+          customer: details.customer,
           redirectUrl: `${window.location.origin}/dashboard/subscription`,
           backUrl: `${window.location.origin}/#pricing`,
         }),
       });
       const payload = (await res.json()) as {
-        data?: { paymentUrl?: string }
+        data?: { paymentUrl?: string; referenceId?: string; paymentMethod?: 'mobile_money' | 'card'; message?: string }
         error?: string
-        result?: string
       };
       if (!res.ok) {
         const errorMessage = payload?.error ?? 'Payment initiation failed.'
-        const codeSuffix = payload?.result ? ` (${payload.result})` : ''
-        throw new Error(`${errorMessage}${codeSuffix}`);
+        throw new Error(errorMessage);
       }
       const paymentUrl = payload?.data?.paymentUrl;
       if (paymentUrl) {
         window.location.href = paymentUrl;
         return;
       }
-      setCheckoutMessage('Payment created. Follow the checkout link to complete payment.');
+
+      const referenceId = payload?.data?.referenceId;
+      if (referenceId) {
+        const paymentMethod = payload?.data?.paymentMethod ?? details.paymentMethod;
+        const params = new URLSearchParams({
+          referenceId,
+          paymentMethod,
+        });
+        window.location.href = `/dashboard/subscription?${params.toString()}`;
+        return;
+      }
+
+      setCheckoutMessage(payload?.data?.message ?? 'Payment created. Check your subscription page for the latest status.');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Payment initiation failed.';
       setCheckoutMessage(message);
@@ -414,8 +434,14 @@ export default function Home() {
               )}
             </div>
             <DurationPricingModule
+              key={`${profile?.full_name ?? ''}:${user?.email ?? ''}`}
               isLoading={checkoutLoading}
               statusMessage={checkoutMessage}
+              initialCustomer={{
+                fullName: profile?.full_name ?? '',
+                email: user?.email ?? '',
+                country: 'ZM',
+              }}
               onContinue={handleContinueToPayment}
             />
           </div>
