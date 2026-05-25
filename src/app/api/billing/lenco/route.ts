@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSupabase } from '@/lib/adminGuard'
 import { calculateDayPricing, computeExpiryDate, MAX_STUDY_DAYS, MIN_STUDY_DAYS } from '@/lib/dayPricing'
 
-const LIPILA_DEFAULT_API_BASE_URL = 'https://api.lipila.dev'
+const LIPILA_DEFAULT_API_BASE_URL = 'https://blz.lipila.io'
 const PAYMENT_CONFIRMED_STATUSES = new Set(['SUCCESSFUL', 'SUCCESS', 'PAID', 'COMPLETE', 'COMPLETED', 'APPROVED'])
 const PAYMENT_PENDING_STATUSES = new Set(['PENDING', 'PROCESSING', 'IN_PROGRESS', 'INITIATED'])
 const SUPPORTED_CURRENCIES = new Set(['USD', 'ZMW'])
