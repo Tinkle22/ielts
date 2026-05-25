@@ -36,7 +36,6 @@ type BillingRequestBody = {
 type BillingConfig = {
   apiBaseUrl: string
   apiKey: string
-  callbackBaseUrl: string
 }
 
 type CustomerInput = {
@@ -93,12 +92,13 @@ const requireEnv = (name: string) => {
   return value
 }
 
-const resolvePublicCallbackBaseUrl = () => {
+const resolveCallbackBaseUrl = (requestOrigin?: string | null) => {
   const candidates = [
     process.env.LIPILA_CALLBACK_BASE_URL,
     process.env.SITE_URL,
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    requestOrigin || undefined,
   ]
 
   for (const candidate of candidates) {
@@ -107,7 +107,8 @@ const resolvePublicCallbackBaseUrl = () => {
 
     try {
       const parsed = new URL(normalized)
-      if (isLocalOrPrivateHost(parsed.hostname)) continue
+      const isLocalCandidate = isLocalOrPrivateHost(parsed.hostname)
+      if (isLocalCandidate && process.env.NODE_ENV === 'production') continue
       if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') continue
       return parsed.origin
     } catch {
@@ -119,18 +120,12 @@ const resolvePublicCallbackBaseUrl = () => {
 }
 
 const getBillingConfig = (): BillingConfig => {
-  const callbackBaseUrl = resolvePublicCallbackBaseUrl()
-  if (!callbackBaseUrl) {
-    throw new Error('Missing valid public callback base URL for payment provider callbacks')
-  }
-
   const apiBaseUrl = process.env.LIPILA_API_BASE_URL?.trim() || LIPILA_DEFAULT_API_BASE_URL
   new URL(apiBaseUrl)
 
   return {
     apiBaseUrl,
     apiKey: requireEnv('LIPILA_API_KEY'),
-    callbackBaseUrl,
   }
 }
 
@@ -269,7 +264,7 @@ const updateProviderState = async (
     providerVerifiedAt?: string | null
   }
 ) => {
-  await supabase
+  const { error } = await supabase
     .from('subscriptions')
     .update({
       provider_status: values.providerStatus ?? null,
@@ -282,6 +277,44 @@ const updateProviderState = async (
     })
     .eq('id', subscriptionId)
     .eq('user_id', userId)
+
+  if (error) {
+    console.warn('Skipping provider metadata update:', error.message)
+  }
+}
+
+const updateCheckoutMetadata = async (
+  supabase: Awaited<ReturnType<typeof getServerSupabase>>,
+  subscriptionId: string,
+  userId: string,
+  values: {
+    paymentProvider?: string | null
+    paymentMethod?: string | null
+    providerReference?: string | null
+    providerStatus?: string | null
+    providerIdentifier?: string | null
+    providerMessage?: string | null
+    providerPaymentType?: string | null
+  }
+) => {
+  const { error } = await supabase
+    .from('subscriptions')
+    .update({
+      payment_provider: values.paymentProvider ?? null,
+      payment_method: values.paymentMethod ?? null,
+      provider_reference: values.providerReference ?? null,
+      provider_status: values.providerStatus ?? null,
+      provider_identifier: values.providerIdentifier ?? null,
+      provider_message: values.providerMessage ?? null,
+      provider_payment_type: values.providerPaymentType ?? null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', subscriptionId)
+    .eq('user_id', userId)
+
+  if (error) {
+    console.warn('Skipping checkout metadata update:', error.message)
+  }
 }
 
 export async function POST(request: Request) {
@@ -515,8 +548,16 @@ export async function POST(request: Request) {
       }
     }
 
-    const redirectBaseUrl = buildSafeCallbackUrl(body.redirectUrl, config.callbackBaseUrl, '/dashboard/subscription')
-    const backBaseUrl = buildSafeCallbackUrl(body.backUrl, config.callbackBaseUrl, '/#pricing')
+    const callbackBaseUrl = resolveCallbackBaseUrl(new URL(request.url).origin)
+    if (!callbackBaseUrl) {
+      return NextResponse.json(
+        { error: 'Missing valid callback base URL. Set LIPILA_CALLBACK_BASE_URL or NEXT_PUBLIC_SITE_URL.' },
+        { status: 500 }
+      )
+    }
+
+    const redirectBaseUrl = buildSafeCallbackUrl(body.redirectUrl, callbackBaseUrl, '/dashboard/subscription')
+    const backBaseUrl = buildSafeCallbackUrl(body.backUrl, callbackBaseUrl, '/#pricing')
     const referenceId = getReferenceId()
     const callbackQuery = {
       referenceId,
@@ -547,12 +588,6 @@ export async function POST(request: Request) {
         final_price: pricing.finalPrice,
         purchase_date: null,
         expiry_date: null,
-        payment_provider: 'lipila',
-        payment_method: paymentMethod,
-        provider_reference: referenceId,
-        provider_status: 'Pending',
-        provider_message: 'Awaiting payment confirmation.',
-        provider_payment_type: paymentMethod === 'card' ? 'Card' : 'MobileMoney',
       })
       .select()
       .single()
@@ -619,26 +654,15 @@ export async function POST(request: Request) {
     const providerMessage = sanitizeMessage(payload?.message, 'Payment request created.')
     const paymentUrl = toTrimmedString(payload?.cardRedirectionUrl) || null
 
-    const { error: updateTokenError } = await supabase
-      .from('subscriptions')
-      .update({
-        payment_provider: 'lipila',
-        payment_method: paymentMethod,
-        transaction_token: referenceId,
-        provider_reference: providerReference,
-        provider_status: providerStatus,
-        provider_identifier: providerIdentifier,
-        provider_message: providerMessage,
-        provider_payment_type: providerPaymentType,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', newSub.id)
-      .eq('user_id', user.id)
-
-    if (updateTokenError) {
-      console.error('Failed to persist Lipila payment metadata:', updateTokenError)
-      return NextResponse.json({ error: 'Could not finalize payment setup.' }, { status: 500 })
-    }
+    await updateCheckoutMetadata(supabase, newSub.id, user.id, {
+      paymentProvider: 'lipila',
+      paymentMethod,
+      providerReference,
+      providerStatus,
+      providerIdentifier,
+      providerMessage,
+      providerPaymentType,
+    })
 
     return NextResponse.json({
       data: {
