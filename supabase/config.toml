@@ -1,0 +1,37 @@
+# Supabase local/project config for IELTS Band Coach edge functions
+project_id = "ieqfynzouxoedbbcrgei"
+
+[api]
+enabled = true
+port = 54321
+
+[db]
+port = 54322
+
+[studio]
+enabled = true
+port = 54323
+
+[functions.speaking-evaluate]
+verify_jwt = true
+
+[functions.speaking-adapt]
+verify_jwt = true
+
+[functions.writing-evaluate]
+verify_jwt = true
+
+[functions.tts]
+verify_jwt = true
+
+[functions.ai-tutor]
+verify_jwt = true
+
+[functions.billing-lenco]
+verify_jwt = true
+
+[functions.billing-dpo-recurring]
+verify_jwt = true
+
+[functions.session]
+verify_jwt = true
