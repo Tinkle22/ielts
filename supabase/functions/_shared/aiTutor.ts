@@ -1,5 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
-import { openRouterChatRaw, parseAiJson } from './openrouter.ts'
+import { generateText, parseAiJson } from './ai.ts'
 
 export type TutorEligibilityReason =
   | 'ELIGIBLE'
@@ -311,14 +311,12 @@ JSON schema:
   "progress": {}
 }`
 
-  const content = await openRouterChatRaw(
-    [
-      { role: 'system', content: system },
-      { role: 'user', content: user },
-    ],
-    0.4,
-    true,
-  )
+  const content = await generateText({
+    system,
+    user,
+    temperature: 0.4,
+    json: true,
+  })
   const parsed = parseAiJson(content) as TutorPlanJson
   if (!Array.isArray(parsed.daily_plan)) throw new Error('Invalid plan JSON')
   parsed.progress = parsed.progress || {}
@@ -337,13 +335,11 @@ export async function generateTutorChatReply(input: {
 Weaknesses: ${input.weaknesses.join(', ')}
 Context: ${input.contextSummary ?? 'none'}
 Student message: ${input.message}`
-  const content = await openRouterChatRaw(
-    [
-      { role: 'system', content: system },
-      { role: 'user', content: user },
-    ],
-    0.5,
-    false,
-  )
+  const content = await generateText({
+    system,
+    user,
+    temperature: 0.5,
+    json: false,
+  })
   return content.trim() || 'Keep practicing with clear structure and specific examples.'
 }

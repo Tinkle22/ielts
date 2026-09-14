@@ -54,7 +54,6 @@ Deno.serve(async (req) => {
     return jsonResponse({ adaptedQuestion })
   } catch (error) {
     console.error('Error adapting speaking question:', error)
-    const message = error instanceof Error ? error.message : 'Internal Server Error'
-    return errorResponse(message, 500)
+    return errorResponse('Internal Server Error', 500)
   }
 })

@@ -13,6 +13,7 @@ import {
   type TutorPlanJson,
 } from '../_shared/aiTutor.ts'
 import { errorResponse, handleCors, jsonResponse } from '../_shared/cors.ts'
+import { handleAIError, isAIError, logAIError } from '../_shared/ai.ts'
 import { clientIp, rateLimit } from '../_shared/rateLimit.ts'
 import { requireUser } from '../_shared/supabase.ts'
 
@@ -320,8 +321,12 @@ Deno.serve(async (req) => {
 
     return errorResponse('Unsupported action', 400)
   } catch (error) {
+    if (isAIError(error)) {
+      logAIError('ai-tutor error', error)
+      const mapped = handleAIError(error)
+      return errorResponse(mapped.error, mapped.status, { code: mapped.code })
+    }
     console.error('ai-tutor error', error)
-    const message = error instanceof Error ? error.message : 'Internal Server Error'
-    return errorResponse(message, 500)
+    return errorResponse('Internal Server Error', 500)
   }
 })

@@ -1,5 +1,5 @@
 import { corsHeaders, errorResponse, handleCors } from '../_shared/cors.ts'
-import { synthesizeSpeech } from '../_shared/openai.ts'
+import { generateSpeech, handleAIError, isAIError, logAIError } from '../_shared/ai.ts'
 import { clientIp, rateLimit } from '../_shared/rateLimit.ts'
 import { requireUser } from '../_shared/supabase.ts'
 
@@ -20,39 +20,38 @@ Deno.serve(async (req) => {
 
   try {
     let text = ''
-    let voice = 'nova'
-    let model = 'tts-1'
+    let voice: string | undefined
     let format: 'mp3' | 'wav' = 'mp3'
 
     if (req.method === 'GET') {
       const { searchParams } = new URL(req.url)
       text = (searchParams.get('text') ?? '').trim()
-      voice = (searchParams.get('voice') ?? 'nova').toLowerCase()
-      model = searchParams.get('model') ?? 'tts-1'
-      format = (searchParams.get('format') as 'mp3' | 'wav') ?? 'mp3'
+      voice = searchParams.get('voice') ?? undefined
+      format = searchParams.get('format') === 'wav' ? 'wav' : 'mp3'
     } else {
       const body = await req.json()
       text = String(body.text ?? '').trim()
-      voice = String(body.voice ?? 'nova').toLowerCase()
-      model = String(body.model ?? 'tts-1')
-      format = (body.format as 'mp3' | 'wav') ?? 'mp3'
+      voice = typeof body.voice === 'string' ? body.voice : undefined
+      format = body.format === 'wav' ? 'wav' : 'mp3'
     }
 
     if (!text) return errorResponse('Text is required', 400)
     if (text.length > 1200) return errorResponse('Text too long', 413)
 
-    const audio = await synthesizeSpeech({ text, voice, model, format })
-    const contentType = format === 'wav' ? 'audio/wav' : 'audio/mpeg'
-
-    return new Response(audio, {
+    const speech = await generateSpeech({ text, voice, format })
+    return new Response(speech.audio, {
       headers: {
         ...corsHeaders,
-        'Content-Type': contentType,
-        'Cache-Control': 'no-store',
+        'Content-Type': speech.contentType,
+        'Cache-Control': 'private, max-age=86400',
       },
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    return errorResponse(message, 500)
+    logAIError('TTS request failed', error, { userId: auth.user.id })
+    if (isAIError(error)) {
+      const mapped = handleAIError(error)
+      return errorResponse(mapped.error, mapped.status, { code: mapped.code })
+    }
+    return errorResponse('Spoken feedback is temporarily unavailable.', 502)
   }
 })

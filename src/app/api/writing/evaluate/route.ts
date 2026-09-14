@@ -3,6 +3,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { evaluateEssay } from '@/lib/openrouter';
+import { handleAIError, isAIError, logAIError } from '@/lib/ai';
 
 export async function POST(request: Request) {
   console.log('Writing evaluation request received');
@@ -121,9 +122,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ submissionId: submission.id });
 
   } catch (error: any) {
+    if (isAIError(error)) {
+      logAIError('Writing evaluation handler error', error);
+      const mapped = handleAIError(error);
+      return NextResponse.json(
+        { error: mapped.error, code: mapped.code },
+        { status: mapped.status }
+      );
+    }
     console.error('Evaluation handler error:', error);
     return NextResponse.json(
-      { error: error.message || 'Internal Server Error' },
+      { error: 'Internal Server Error' },
       { status: 500 }
     );
   }
