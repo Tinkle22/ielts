@@ -51,7 +51,7 @@ export default function WritingPracticePage() {
       />
 
       <div className="mt-8">
-        <TopicGrid loading={isLoading}>
+        <TopicGrid loading={isLoading && !error}>
           <TopicCard
             custom
             title="Create custom prompt"

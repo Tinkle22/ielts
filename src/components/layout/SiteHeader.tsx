@@ -21,8 +21,8 @@ export function SiteHeader({ transparent = false }: { transparent?: boolean }) {
   return (
     <header
       className={cn(
-        'sticky top-0 z-50 border-b border-slate-200/80 backdrop-blur-xl',
-        transparent ? 'bg-white/72' : 'bg-white/90'
+        'sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl',
+        transparent && 'shadow-[0_1px_0_rgba(15,23,42,0.04)]'
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">

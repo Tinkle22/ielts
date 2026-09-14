@@ -82,7 +82,7 @@ export function StudyShell({
 }) {
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl">
         <div className={cn('mx-auto flex items-center justify-between gap-4 px-4 py-3 sm:px-6', width === 'narrow' ? 'max-w-3xl' : 'max-w-4xl')}>
           <div className="flex min-w-0 items-center gap-3">
             <BrandMark showWordmark={false} size="sm" href={backHref ?? '/dashboard'} />

@@ -46,7 +46,7 @@ export function TopicCard({ index, eyebrow, title, description, meta, onClick, c
           <h3 className="text-base font-semibold leading-snug text-slate-900 group-hover:text-primary">{title}</h3>
           {description ? <p className="mt-2 line-clamp-4 flex-1 text-sm leading-relaxed text-slate-600">{description}</p> : null}
           {meta ? <div className="mt-4">{meta}</div> : null}
-          <div className="mt-4 flex items-center justify-between text-sm font-semibold text-primary opacity-0 transition group-hover:opacity-100">
+          <div className="mt-4 flex items-center justify-between text-sm font-semibold text-primary">
             <span>{cta}</span>
             <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
           </div>

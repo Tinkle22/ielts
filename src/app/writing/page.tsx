@@ -203,7 +203,9 @@ function WritingContent() {
             </div>
           )}
           {questionsError && (
-            <div className="text-xs text-red-500">{questionsError}</div>
+            <Alert tone="warning" title="Could not load saved prompts">
+              {questionsError} You can still paste a custom question below.
+            </Alert>
           )}
 
           {isCustom ? (

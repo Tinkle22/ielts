@@ -22,6 +22,7 @@ import { useAsyncResource } from '@/hooks/useAsyncResource'
 import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
 import { IconButton } from '@/components/ui/IconButton'
 import { PageSkeleton } from '@/components/ui/Skeleton'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { SPEAKING_TIPS } from '@/lib/speakingTipsData'
 
 type MetricStatus = 'good' | 'average' | 'improve'
@@ -492,8 +493,17 @@ export default function DashboardPage() {
 
   if (!user) {
     return (
-      <div className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-6">
-        <InlineAsyncState title="Sign in required" message="Please sign in to view your dashboard." onRetry={retry} />
+      <div className="flex min-h-[70vh] items-center justify-center px-4">
+        <EmptyState
+          icon={<Lock className="h-6 w-6" />}
+          title="Sign in to continue"
+          description="Your dashboard, practice history, and AI tutor live here after you sign in."
+          action={
+            <Link href="/login">
+              <Button>Sign in</Button>
+            </Link>
+          }
+        />
       </div>
     )
   }
@@ -508,7 +518,7 @@ export default function DashboardPage() {
 
   return (
     <div className="pb-24 md:pb-10">
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700">Academic</p>

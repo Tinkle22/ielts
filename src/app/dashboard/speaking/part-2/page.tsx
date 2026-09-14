@@ -56,7 +56,7 @@ export default function Part2TopicsPage() {
         backLabel="Speaking modules"
       />
       <div className="mt-8">
-        <TopicGrid loading={isLoading}>
+        <TopicGrid loading={isLoading && !error}>
           <TopicCard
             custom
             title="Create custom topic"
