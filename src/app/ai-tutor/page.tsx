@@ -21,6 +21,7 @@ import { useAsyncResource } from '@/hooks/useAsyncResource'
 import { AppPage, PageHeader } from '@/components/layout/PageHeader'
 import { PageSkeleton } from '@/components/ui/Skeleton'
 import { Alert } from '@/components/ui/Alert'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 type TutorQuestion = {
   key: string
@@ -689,7 +690,16 @@ export default function AITutorPage() {
   if (!user) {
     return (
       <AppPage>
-        <InlineAsyncState title="Sign in required" message="Please sign in to access AI Tutor." />
+        <EmptyState
+          icon={<Lock className="h-6 w-6" />}
+          title="Sign in to open AI Tutor"
+          description="Daily plans and voice lessons unlock after you sign in."
+          action={
+            <Link href="/login">
+              <Button>Sign in</Button>
+            </Link>
+          }
+        />
       </AppPage>
     )
   }

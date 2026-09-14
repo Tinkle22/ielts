@@ -9,6 +9,7 @@ import {
   Headphones,
   Home,
   LineChart,
+  LogIn,
   LogOut,
   Mic,
   PenTool,
@@ -81,7 +82,7 @@ function SidebarSection({ title, items, pathname }: { title: string; items: NavI
 
 export function DashboardSidebar() {
   const pathname = usePathname()
-  const { signOut } = useAuth()
+  const { signOut, user } = useAuth()
 
   const handleLogout = async () => {
     try {
@@ -116,13 +117,23 @@ export function DashboardSidebar() {
         </nav>
 
         <div className="border-t border-slate-200/70 p-3">
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-600"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>Sign out</span>
-          </button>
+          {user ? (
+            <button
+              onClick={handleLogout}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-600"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign out</span>
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>Sign in</span>
+            </Link>
+          )}
         </div>
       </aside>
 

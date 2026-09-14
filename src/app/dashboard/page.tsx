@@ -497,7 +497,7 @@ export default function DashboardPage() {
         <EmptyState
           icon={<Lock className="h-6 w-6" />}
           title="Sign in to continue"
-          description="Your dashboard, practice history, and AI tutor live here after you sign in."
+          description="Scores, practice history, and AI tutor are waiting after you sign in."
           action={
             <Link href="/login">
               <Button>Sign in</Button>
@@ -509,7 +509,6 @@ export default function DashboardPage() {
   }
 
   const totalSessions = stats.speakingSessions + stats.writingSessions
-  const activeSkillsCount = (stats.speakingSessions > 0 ? 1 : 0) + (stats.writingSessions > 0 ? 1 : 0)
   const aiTutorEligible = Boolean(
     stats.accessWindow &&
       stats.accessWindow.selectedDays >= 7 &&

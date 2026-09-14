@@ -17,7 +17,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
         </div>
       ) : null}
       <h2 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
-      {description ? <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600">{description}</p> : null}
+      {description ? <p className="mt-2 max-w-lg text-sm leading-relaxed text-slate-600">{description}</p> : null}
       {action ? <div className="mt-6">{action}</div> : null}
     </div>
   )

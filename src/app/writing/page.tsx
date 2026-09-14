@@ -204,7 +204,7 @@ function WritingContent() {
           )}
           {questionsError && (
             <Alert tone="warning" title="Could not load saved prompts">
-              {questionsError} You can still paste a custom question below.
+              {questionsError.replace(/\.$/, '')}. You can still paste a custom question below.
             </Alert>
           )}
 
