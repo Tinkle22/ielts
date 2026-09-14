@@ -109,7 +109,7 @@ export function DurationPricingModule({
   }
 
   return (
-    <section className="mx-auto max-w-4xl rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_16px_45px_-30px_rgba(37,99,235,0.45)] sm:p-7">
+    <section className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
       <div className="mb-6">
         <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Choose your study duration</h2>
         <p className="mt-2 text-sm text-slate-600 sm:text-base">Pay only for the days you need.</p>
@@ -316,7 +316,7 @@ export function DurationPricingModule({
             type="button"
             onClick={handleContinue}
             disabled={Boolean(isLoading)}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
             {paymentMethod === 'card' ? 'Continue to Card Checkout' : 'Continue to Mobile Money'}

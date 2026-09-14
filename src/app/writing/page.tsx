@@ -5,8 +5,10 @@
 import React, { useMemo, useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, AlertCircle, Bold, Italic, Underline, Undo, Redo } from 'lucide-react';
+import { Loader2, Bold, Italic, Underline, Undo, Redo } from 'lucide-react';
 import { CtaButton } from '@/components/ui/CtaButton';
+import { StudyShell } from '@/components/layout/PageHeader';
+import { Alert } from '@/components/ui/Alert';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -169,17 +171,13 @@ function WritingContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 pb-20">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <header className="pt-4">
-          <h1 className="text-2xl font-bold text-gray-900">IELTS Writing Task 2</h1>
-          <p className="text-gray-600">Practice your essay writing skills</p>
-        </header>
+    <StudyShell title="Writing Task 2" subtitle="Essay practice" backHref="/dashboard/writing" width="default">
+      <div className="animate-fade-in-up space-y-6">
 
         {/* Prompt Card */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
-            <h2 className="font-bold text-slate-900">Essay Prompt</h2>
+        <div className="surface-card space-y-4 p-6">
+          <div className="mb-2 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <h2 className="font-semibold text-slate-900">Essay prompt</h2>
             <div className="relative">
               <select
                 value={selectedQuestionId}
@@ -228,7 +226,7 @@ function WritingContent() {
 
         {/* Rich Text Editor */}
         <div className="space-y-2">
-          <div className="relative bg-white border border-slate-200 rounded-2xl overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all">
+          <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white focus-within:border-blue-300 focus-within:ring-4 focus-within:ring-blue-100">
             {/* Toolbar */}
             <div className="flex items-center gap-1 p-2 border-b border-slate-100 bg-slate-50/50">
               <button
@@ -288,46 +286,43 @@ function WritingContent() {
           </div>
           
           {error && (
-            <div className="p-4 bg-red-50 border border-red-100 rounded-xl flex items-start gap-3 text-red-600 text-sm">
-              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
+            <Alert tone="danger">{error}</Alert>
           )}
         </div>
 
         {/* Action Bar */}
-        <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-200 md:static md:bg-transparent md:border-0 md:p-0 z-20">
-          <div className="max-w-4xl mx-auto">
+        <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200 bg-white/95 p-4 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0">
+          <div className="mx-auto max-w-4xl">
             <CtaButton
               fullWidth
               onClick={handleSubmit}
               disabled={!isWordCountValid || isSubmitting}
-              className="h-14 text-lg shadow-lg md:shadow-none"
+              className="h-12"
             >
               {isSubmitting ? (
                 <div className="flex items-center justify-center gap-2">
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Evaluating with AI...</span>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span>Evaluating with AI…</span>
                 </div>
               ) : (
-                `Submit for Evaluation`
+                `Submit for evaluation`
               )}
             </CtaButton>
             {!isWordCountValid && essay.length > 0 && (
-              <p className="text-center text-xs text-slate-400 mt-2 md:hidden">
+              <p className="mt-2 text-center text-xs text-slate-400 md:hidden">
                 {250 - wordCount} more words needed
               </p>
             )}
           </div>
         </div>
       </div>
-    </div>
+    </StudyShell>
   );
 }
 
 export default function WritingPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-gray-50 p-4 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>}>
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}>
       <WritingContent />
     </Suspense>
   );

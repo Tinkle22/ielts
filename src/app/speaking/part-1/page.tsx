@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Mic, Square, AlertCircle, Play, Send, Volume2, ArrowRight, MessageCircle } from 'lucide-react';
 import { CtaButton } from '@/components/ui/CtaButton';
 import { useTTS } from '@/hooks/useTTS';
+import { StudyShell } from '@/components/layout/PageHeader';
 
 type Stage = 'idle' | 'intro' | 'asking' | 'recording' | 'processing' | 'feedback_spoken' | 'completed';
 type Part1Topic = { id: string; title: string; questions: string[] };
@@ -679,31 +680,23 @@ function SpeakingPart1Content() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
-      {/* Header */}
-      <header className="px-6 py-4 bg-white border-b border-slate-100">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <button onClick={() => router.back()} className="p-2 -ml-2 rounded-full hover:bg-slate-50 text-slate-500">
-             <ArrowRight className="w-5 h-5 rotate-180" />
+    <StudyShell
+      title="Speaking practice"
+      subtitle="Part 1 · Interview"
+      backHref="/dashboard/speaking/part-1"
+      trailing={
+        stage !== 'idle' && stage !== 'completed' ? (
+          <button
+            onClick={() => void endSession()}
+            disabled={endingSession || stage === 'processing'}
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+          >
+            End session
           </button>
-          <div className="text-sm font-medium text-slate-500">
-            Part 1: Interview
-          </div>
-          <div className="min-w-[4rem] flex justify-end">
-            {stage !== 'idle' && stage !== 'completed' && (
-              <button
-                onClick={() => void endSession()}
-                disabled={endingSession || stage === 'processing'}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50"
-              >
-                End Session
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 py-8">
+        ) : null
+      }
+    >
+      <div className="animate-fade-in-up">
         {error && (
             <div className="mb-6 p-4 bg-red-50 border border-red-100 rounded-xl flex items-start gap-3 text-red-600">
                 <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -719,8 +712,8 @@ function SpeakingPart1Content() {
         ) : (
           renderContent()
         )}
-      </main>
-    </div>
+      </div>
+    </StudyShell>
   );
 }
 

@@ -8,7 +8,7 @@ type PricingSummaryCardProps = {
 
 export function PricingSummaryCard({ pricing }: PricingSummaryCardProps) {
   return (
-    <article className="rounded-2xl border border-blue-100 bg-gradient-to-b from-white to-blue-50/40 p-5 shadow-sm sm:p-6">
+    <article className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-blue-700">Live Pricing Summary</p>

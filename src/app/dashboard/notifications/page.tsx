@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Bell, Check, Loader2, ArrowLeft } from 'lucide-react';
-import Link from 'next/link';
+import { Bell, Check, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useAsyncResource } from '@/hooks/useAsyncResource';
-import { InlineAsyncState } from '@/components/ui/InlineAsyncState';
+import { useAsyncResource } from '@/hooks/useAsyncResource'
+import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
+import { AppPage, PageHeader } from '@/components/layout/PageHeader'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Button } from '@/components/ui/Button'
 
 type Notification = {
   id: string;
@@ -81,39 +83,32 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
-      <header className="px-6 pt-12 pb-6 bg-white border-b border-slate-100 sticky top-0 z-40">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/dashboard" className="p-2 -ml-2 rounded-full hover:bg-slate-50 transition-colors md:hidden">
-              <ArrowLeft className="w-5 h-5 text-slate-600" />
-            </Link>
-            <h1 className="text-xl font-bold text-slate-900">Notifications</h1>
-          </div>
+    <AppPage>
+      <PageHeader
+        title="Notifications"
+        description="Updates from your practice and account."
+        actions={
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="small"
               onClick={() => {
-                void reload();
+                void reload()
               }}
-              className="text-sm font-medium text-slate-600 hover:underline"
             >
               Refresh
-            </button>
-            {notifications.some((n) => !n.is_read) && (
-              <button
-                onClick={markAllAsRead}
-                className="text-sm font-medium text-primary hover:underline flex items-center gap-1"
-              >
-                <Check className="w-4 h-4" />
+            </Button>
+            {notifications.some((n) => !n.is_read) ? (
+              <Button variant="outline" size="small" onClick={markAllAsRead}>
+                <Check className="h-4 w-4" />
                 Mark all as read
-              </button>
-            )}
+              </Button>
+            ) : null}
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      <main className="max-w-4xl mx-auto px-6 py-8">
+      <div className="mt-8">
         {error ? (
           <div className="mb-6">
             <InlineAsyncState title="Could not refresh notifications" message={error} onRetry={retry} />
@@ -122,11 +117,11 @@ export default function NotificationsPage() {
 
         <div className="space-y-3">
           {notifications.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-2xl border border-slate-200 border-dashed">
-              <Bell className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-slate-900">No notifications</h3>
-              <p className="text-slate-500 mt-1">{"You're all caught up!"}</p>
-            </div>
+            <EmptyState
+              icon={<Bell className="h-6 w-6" />}
+              title="No notifications"
+              description="You're all caught up."
+            />
           ) : (
             notifications.map((notification) => (
               <div
@@ -158,7 +153,7 @@ export default function NotificationsPage() {
             ))
           )}
         </div>
-      </main>
-    </div>
+      </div>
+    </AppPage>
   );
 }

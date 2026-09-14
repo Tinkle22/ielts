@@ -15,6 +15,7 @@ import {
 import { Card } from '@/components/ui/Card'
 import { CtaButton } from '@/components/ui/CtaButton'
 import { SPEAKING_TIPS, TipCategory } from '@/lib/speakingTipsData'
+import { AppPage, PageHeader } from '@/components/layout/PageHeader'
 import { cn } from '@/lib/utils'
 
 const CATEGORIES: (TipCategory | 'All')[] = [
@@ -71,22 +72,14 @@ export default function SpeakingTipsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-linear-to-b from-slate-50 to-slate-100 pb-20">
-      <header className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/90 px-4 pb-6 pt-12 backdrop-blur">
-        <div className="mx-auto max-w-4xl">
-          <div className="mb-2 flex items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-              <Sparkles className="mr-1 h-3 w-3" />
-              Coach Insights
-            </span>
-            <span className="text-xs font-medium text-slate-500">Updated Daily</span>
-          </div>
-          <h1 className="mb-1 text-2xl font-bold text-slate-900">IELTS Speaking Tips</h1>
-          <p className="text-sm text-slate-600">Practical advice you can apply immediately to improve your band score.</p>
-        </div>
-      </header>
+    <AppPage>
+      <PageHeader
+        eyebrow="Coach insights"
+        title="IELTS speaking tips"
+        description="Practical advice you can apply immediately to improve your band score."
+      />
 
-      <main className="mx-auto max-w-4xl space-y-8 px-4 py-6">
+      <div className="mt-8 space-y-8">
         <section>
           <div className="mb-3 flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-amber-500" />
@@ -201,7 +194,7 @@ export default function SpeakingTipsPage() {
             </Link>
           </div>
         </section>
-      </main>
-    </div>
+      </div>
+    </AppPage>
   )
 }

@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/Button'
 import { useAsyncResource } from '@/hooks/useAsyncResource'
 import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
+import { AppPage, PageHeader } from '@/components/layout/PageHeader'
 
 type Conversation = {
   id: string
@@ -122,19 +123,16 @@ export default function UserMessagesPage() {
   }
 
   return (
-    <div className="pb-24 md:pb-10">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Messages</h1>
-            <p className="mt-1 text-sm text-slate-600">Contact support and continue your conversations.</p>
-          </div>
-
+    <AppPage>
+      <PageHeader
+        title="Messages"
+        description="Contact support and continue your conversations."
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="small"
-              className="h-10 whitespace-nowrap"
+              className="h-10"
               onClick={() => {
                 void reload()
               }}
@@ -151,13 +149,13 @@ export default function UserMessagesPage() {
               }}
             >
               <Plus className="h-4 w-4" />
-              New Message
+              New message
             </Button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-6 sm:px-6">
+      <div className="mt-8 grid w-full gap-6">
         {error ? <InlineAsyncState title="Could not refresh messages" message={error} onRetry={retry} /> : null}
 
         {isCreating ? (
@@ -276,7 +274,7 @@ export default function UserMessagesPage() {
             </div>
           )}
         </section>
-      </main>
-    </div>
+      </div>
+    </AppPage>
   )
 }

@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Mic, Square, AlertCircle, Play, Timer, Send, Volume2, SkipForward } from 'lucide-react';
 import { CtaButton } from '@/components/ui/CtaButton';
 import { useTTS } from '@/hooks/useTTS';
+import { StudyShell } from '@/components/layout/PageHeader';
 
 const MAX_RECORDING_TIME = 180; // 3 minutes in seconds
 const MIN_RECORDING_TIME = 5;
@@ -330,29 +331,25 @@ function SpeakingContent() {
   // --- Components ---
 
   const ExaminerAvatar = ({ speaking }: { speaking: boolean }) => (
-    <div className="flex flex-col items-center justify-center mb-6">
-      <div className={`relative w-24 h-24 rounded-full bg-slate-100 flex items-center justify-center border-4 ${speaking ? 'border-primary animate-pulse' : 'border-slate-200'}`}>
+    <div className="mb-6 flex flex-col items-center justify-center">
+      <div className={`relative flex h-24 w-24 items-center justify-center rounded-full border-4 bg-slate-50 ${speaking ? 'border-primary' : 'border-slate-200'}`}>
         {speaking && (
-          <div className="absolute inset-0 rounded-full bg-primary/20 animate-ping" />
+          <div className="absolute inset-0 animate-ping rounded-full bg-primary/15" />
         )}
-        <Volume2 className={`w-10 h-10 ${speaking ? 'text-primary' : 'text-slate-400'}`} />
+        <Volume2 className={`h-10 w-10 ${speaking ? 'text-primary' : 'text-slate-400'}`} />
       </div>
-      <p className="text-sm font-medium text-slate-500 mt-3">
-        {speaking ? "Examiner is speaking..." : "Examiner"}
+      <p className="mt-3 text-sm font-medium text-slate-500">
+        {speaking ? 'Examiner is speaking…' : 'Examiner'}
       </p>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 pb-20">
-      <div className="max-w-md mx-auto space-y-6">
-        <header className="pt-4 text-center">
-          <h1 className="text-2xl font-bold text-gray-900">Speaking Practice</h1>
-          <p className="text-gray-600">Part 2: Long Turn</p>
-        </header>
+    <StudyShell title="Speaking practice" subtitle="Part 2 · Long turn" backHref="/dashboard/speaking/part-2">
+      <div className="animate-fade-in-up space-y-6">
 
         {questionsLoading ? (
-          <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center gap-3 text-slate-500">
+          <div className="surface-card flex flex-col items-center gap-3 p-8 text-slate-500">
             <Loader2 className="w-8 h-8 text-primary animate-spin" />
             <span className="text-sm font-medium">Loading topics...</span>
           </div>
@@ -361,9 +358,9 @@ function SpeakingContent() {
             {/* --- STAGE: IDLE (Start Screen) --- */}
             {stage === 'idle' && (
               <div className="space-y-6">
-                 <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm text-center">
+                 <div className="surface-card p-6 text-center">
                     <ExaminerAvatar speaking={false} />
-                    <h2 className="text-lg font-bold text-slate-900 mb-2">Interactive Mode</h2>
+                    <h2 className="mb-2 text-lg font-semibold text-slate-900">Interactive mode</h2>
                     <p className="text-slate-600 text-sm mb-6">
                       The AI examiner will guide you through the test, time your preparation, and provide spoken feedback.
                     </p>
@@ -396,7 +393,7 @@ function SpeakingContent() {
 
             {/* --- STAGE: INTRO / PREP / RECORDING / PROCESSING --- */}
             {stage !== 'idle' && stage !== 'completed' && (
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all">
+              <div className="surface-card p-6 transition-all">
             
             {/* Header Status */}
             <div className="flex justify-between items-center gap-2 mb-6">
@@ -543,7 +540,7 @@ function SpeakingContent() {
 
         {/* --- STAGE: COMPLETED --- */}
             {stage === 'completed' && feedbackData && (
-               <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm text-center space-y-6">
+               <div className="surface-card space-y-6 p-8 text-center">
               <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-2">
                  <span className="text-2xl font-bold">{feedbackData.evaluation.overall_band}</span>
               </div>
@@ -558,7 +555,7 @@ function SpeakingContent() {
             )}
 
             {stage === 'completed' && !feedbackData && sessionEndedEarly && (
-              <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm text-center space-y-4">
+              <div className="surface-card space-y-4 p-8 text-center">
                 <h2 className="text-xl font-bold text-slate-900">Session Ended</h2>
                 <p className="text-slate-600">Your speaking session was ended before submission.</p>
                 <CtaButton onClick={() => router.push('/dashboard/speaking')} className="w-full">
@@ -569,7 +566,7 @@ function SpeakingContent() {
           </>
         )}
       </div>
-    </div>
+    </StudyShell>
   );
 }
 
