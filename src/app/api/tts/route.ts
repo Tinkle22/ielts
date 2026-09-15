@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getServerSupabase } from '@/lib/adminGuard'
-import { openai } from '@/lib/openai'
+import { generateSpeech, handleAIError, logAIError } from '@/lib/ai'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -8,16 +8,15 @@ export const dynamic = 'force-dynamic'
 type TtsRequestBody = {
   text?: string
   voice?: string
-  model?: string
   format?: 'mp3' | 'wav'
 }
 
 export async function GET(request: Request) {
-  return handleTts(request);
+  return handleTts(request)
 }
 
 export async function POST(request: Request) {
-  return handleTts(request);
+  return handleTts(request)
 }
 
 async function handleTts(request: Request) {
@@ -28,26 +27,23 @@ async function handleTts(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  let text = '';
-  let voice = 'nova';
-  let model = 'tts-1';
-  let format: 'mp3' | 'wav' = 'mp3';
+  let text = ''
+  let voice: string | undefined
+  let format: 'mp3' | 'wav' = 'mp3'
 
   if (request.method === 'GET') {
-    const { searchParams } = new URL(request.url);
-    text = (searchParams.get('text') ?? '').trim();
-    voice = (searchParams.get('voice') ?? 'nova').toLowerCase();
-    model = searchParams.get('model') ?? 'tts-1';
-    format = (searchParams.get('format') as any) ?? 'mp3';
+    const { searchParams } = new URL(request.url)
+    text = (searchParams.get('text') ?? '').trim()
+    voice = searchParams.get('voice') ?? undefined
+    format = searchParams.get('format') === 'wav' ? 'wav' : 'mp3'
   } else {
     try {
-      const body = await request.json() as TtsRequestBody;
-      text = (body.text ?? '').trim();
-      voice = (body.voice ?? 'nova').toLowerCase();
-      model = body.model ?? 'tts-1';
-      format = body.format ?? 'mp3';
+      const body = (await request.json()) as TtsRequestBody
+      text = (body.text ?? '').trim()
+      voice = body.voice
+      format = body.format === 'wav' ? 'wav' : 'mp3'
     } catch {
-      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     }
   }
 
@@ -59,23 +55,16 @@ async function handleTts(request: Request) {
   }
 
   try {
-    const speech = await openai.audio.speech.create({
-      model,
-      voice,
-      input: text,
-      response_format: format,
-    })
-
-    const contentType = format === 'wav' ? 'audio/wav' : 'audio/mpeg'
-
-    return new NextResponse(speech.body as any, {
+    const speech = await generateSpeech({ text, voice, format })
+    return new NextResponse(Buffer.from(speech.audio), {
       headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'no-store',
+        'Content-Type': speech.contentType,
+        'Cache-Control': 'private, max-age=86400',
       },
     })
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    logAIError('TTS request failed', error, { userId: data.user.id })
+    const mapped = handleAIError(error)
+    return NextResponse.json({ error: mapped.error, code: mapped.code }, { status: mapped.status })
   }
 }

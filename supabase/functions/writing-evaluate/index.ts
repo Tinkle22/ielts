@@ -1,6 +1,7 @@
 import { errorResponse, handleCors, jsonResponse } from '../_shared/cors.ts'
 import { checkLimits } from '../_shared/limits.ts'
 import { evaluateEssay } from '../_shared/openrouter.ts'
+import { handleAIError, isAIError, logAIError } from '../_shared/ai.ts'
 import { clientIp, rateLimit } from '../_shared/rateLimit.ts'
 import { requireUser } from '../_shared/supabase.ts'
 
@@ -65,8 +66,12 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ submissionId: submission.id })
   } catch (error) {
+    if (isAIError(error)) {
+      logAIError('Writing evaluation handler error', error)
+      const mapped = handleAIError(error)
+      return errorResponse(mapped.error, mapped.status, { code: mapped.code })
+    }
     console.error('Evaluation handler error:', error)
-    const message = error instanceof Error ? error.message : 'Internal Server Error'
-    return errorResponse(message, 500)
+    return errorResponse('Internal Server Error', 500)
   }
 })

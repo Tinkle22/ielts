@@ -1,4 +1,5 @@
 ﻿/* eslint-disable @typescript-eslint/no-explicit-any */
+import { generateText, parseAiJson } from '@/lib/ai'
 import { getCurrentTutorDayNumber } from '@/lib/aiTutor'
 
 export type TutorTaskItem = {
@@ -26,10 +27,6 @@ export type TutorPlanJson = {
   recommended_intensity: 'light' | 'balanced' | 'intensive'
   daily_plan: TutorPlanDay[]
   progress: Record<string, { completed_task_ids: string[] }>
-}
-
-type OpenRouterResponse = {
-  choices?: Array<{ message?: { content?: string } }>
 }
 
 type GeneratePlanInput = {
@@ -92,22 +89,7 @@ export const AI_TUTOR_ASSESSMENT_QUESTIONS = [
   },
 ] as const
 
-const parseModelJson = (content: string) => {
-  try {
-    return JSON.parse(content)
-  } catch {
-    const trimmed = content.trim()
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)
-    const candidate = fenced?.[1] ?? trimmed
-    const firstBrace = candidate.indexOf('{')
-    const lastBrace = candidate.lastIndexOf('}')
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      const slice = candidate.slice(firstBrace, lastBrace + 1)
-      return JSON.parse(slice)
-    }
-    throw new Error('Invalid JSON response from AI Tutor model')
-  }
-}
+const parseModelJson = (content: string) => parseAiJson(content)
 
 const safeString = (value: unknown, fallback: string) =>
   typeof value === 'string' && value.trim().length > 0 ? value.trim() : fallback
@@ -250,41 +232,13 @@ const buildFallbackPlan = (input: GeneratePlanInput): TutorPlanJson => {
   }
 }
 
-const callOpenRouter = async (systemPrompt: string, userPrompt: string, expectJson: boolean) => {
-  if (!process.env.OPENROUTER_API_KEY) {
-    throw new Error('OPENROUTER_API_KEY is not defined')
-  }
-
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://ielts-coach.app',
-      'X-Title': 'IELTS AI Tutor',
-    },
-    body: JSON.stringify({
-      model: 'openai/gpt-4o-mini',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.4,
-      ...(expectJson ? { response_format: { type: 'json_object' } } : {}),
-    }),
+const callTutorModel = async (systemPrompt: string, userPrompt: string, expectJson: boolean) => {
+  return generateText({
+    system: systemPrompt,
+    user: userPrompt,
+    temperature: 0.4,
+    json: expectJson,
   })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    throw new Error(`OpenRouter request failed: ${response.status} - ${errorText}`)
-  }
-
-  const payload = (await response.json()) as OpenRouterResponse
-  const content = payload.choices?.[0]?.message?.content
-  if (!content) {
-    throw new Error('No model content returned')
-  }
-  return content
 }
 
 export const generateTutorPlan = async (input: GeneratePlanInput): Promise<TutorPlanJson> => {
@@ -337,7 +291,7 @@ Return JSON with this structure:
 }`
 
   try {
-    const content = await callOpenRouter(systemPrompt, userPrompt, true)
+    const content = await callTutorModel(systemPrompt, userPrompt, true)
     const parsed = parseModelJson(content)
     return normalizePlanJson(parsed, input.planDays, fallbackPlan)
   } catch (error) {
@@ -386,7 +340,7 @@ Give a concise coaching response.`
 
   if (input.mode === 'revise_today_tasks') {
     try {
-      const content = await callOpenRouter(systemPrompt, userPrompt, true)
+      const content = await callTutorModel(systemPrompt, userPrompt, true)
       const parsed = parseModelJson(content) as { reply?: unknown; updated_today_tasks?: unknown[] }
       return {
         reply: safeString(parsed.reply, "I updated your tasks to match today's focus."),
@@ -401,7 +355,7 @@ Give a concise coaching response.`
   }
 
   try {
-    const content = await callOpenRouter(systemPrompt, userPrompt, false)
+    const content = await callTutorModel(systemPrompt, userPrompt, false)
     return { reply: safeString(content, "Let's keep today focused and practical.") }
   } catch (error) {
     console.error('generateTutorChatReply fallback:', error)

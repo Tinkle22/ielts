@@ -25,8 +25,11 @@ Write-Host @"
 Next: set secrets (if not already set):
 
 npx supabase secrets set ``
-  OPENAI_API_KEY=... ``
   OPENROUTER_API_KEY=... ``
+  AI_TEXT_MODEL=openai/gpt-4o-mini ``
+  AI_STT_MODEL=openai/whisper-1 ``
+  AI_TTS_MODEL=openai/gpt-4o-mini-tts-2025-12-15 ``
+  AI_TTS_VOICE=nova ``
   LIPILA_API_KEY=... ``
   LIPILA_API_BASE_URL=https://blz.lipila.io ``
   LIPILA_CALLBACK_BASE_URL=https://ieltsprep.digital ``

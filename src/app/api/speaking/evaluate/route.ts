@@ -3,7 +3,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { evaluateSpeaking } from '@/lib/openrouter';
-import { transcribeAudio } from '@/lib/openai';
+import { handleAIError, isAIError, logAIError, transcribeAudio } from '@/lib/ai';
 
 export async function POST(request: Request) {
   try {
@@ -158,9 +158,17 @@ export async function POST(request: Request) {
     });
 
   } catch (error: any) {
+    if (isAIError(error)) {
+      logAIError('Speaking evaluation handler error', error);
+      const mapped = handleAIError(error);
+      return NextResponse.json(
+        { error: mapped.error, code: mapped.code },
+        { status: mapped.status }
+      );
+    }
     console.error('Speaking evaluation handler error:', error);
     return NextResponse.json(
-      { error: error.message || 'Internal Server Error' },
+      { error: 'Internal Server Error' },
       { status: 500 }
     );
   }

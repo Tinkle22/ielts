@@ -1,7 +1,7 @@
 import { errorResponse, handleCors, jsonResponse } from '../_shared/cors.ts'
 import { checkLimits } from '../_shared/limits.ts'
 import { evaluateSpeaking } from '../_shared/openrouter.ts'
-import { transcribeAudio } from '../_shared/openai.ts'
+import { handleAIError, isAIError, logAIError, transcribeAudio } from '../_shared/ai.ts'
 import { clientIp, rateLimit } from '../_shared/rateLimit.ts'
 import { requireUser } from '../_shared/supabase.ts'
 
@@ -105,8 +105,12 @@ Deno.serve(async (req) => {
     if (saveError) console.error('Database save failed:', saveError)
     return jsonResponse({ submissionId: submission?.id, transcript, evaluation })
   } catch (error) {
+    if (isAIError(error)) {
+      logAIError('Speaking evaluation handler error', error)
+      const mapped = handleAIError(error)
+      return errorResponse(mapped.error, mapped.status, { code: mapped.code })
+    }
     console.error('Speaking evaluation handler error:', error)
-    const message = error instanceof Error ? error.message : 'Internal Server Error'
-    return errorResponse(message, 500)
+    return errorResponse('Internal Server Error', 500)
   }
 })

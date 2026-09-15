@@ -1,3 +1,5 @@
+import { AIError, generateText, logAIError, parseAiJson } from './ai.ts'
+
 export type AdaptConversationTurn = {
   question: string
   answer: string
@@ -8,59 +10,39 @@ type AdaptQuestionContext = {
   history?: AdaptConversationTurn[]
 }
 
-type OpenRouterResponse = {
-  choices?: Array<{ message?: { content?: string } }>
+const toBand = (value: unknown): number | null => {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return null
+  return Math.max(0, Math.min(9, numeric))
 }
 
-const parseAiJson = (content: string) => {
-  try {
-    return JSON.parse(content)
-  } catch {
-    const trimmed = content.trim()
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)
-    const candidate = fenced?.[1] ?? trimmed
-    const firstBrace = candidate.indexOf('{')
-    const lastBrace = candidate.lastIndexOf('}')
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1))
-    }
-    throw new Error('Invalid JSON response from AI')
-  }
+const toStringArray = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return []
+  return value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)
 }
 
-function openRouterKey() {
-  const key = Deno.env.get('OPENROUTER_API_KEY')?.trim()
-  if (!key) throw new Error('OPENROUTER_API_KEY is not defined')
-  return key
+const toAnnotations = (value: unknown) => {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null
+      const record = item as Record<string, unknown>
+      const text = typeof record.text === 'string' ? record.text.trim() : ''
+      if (!text) return null
+      return {
+        text,
+        type: typeof record.type === 'string' ? record.type : 'grammar',
+        suggestion: typeof record.suggestion === 'string' ? record.suggestion : '',
+        explanation: typeof record.explanation === 'string' ? record.explanation : '',
+      }
+    })
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
 }
 
-async function chat(
-  messages: Array<{ role: string; content: string }>,
-  opts: { temperature?: number; json?: boolean } = {},
-) {
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${openRouterKey()}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://ieltsprep.digital',
-      'X-Title': 'IELTS Band Coach',
-    },
-    body: JSON.stringify({
-      model: 'openai/gpt-4o-mini',
-      messages,
-      temperature: opts.temperature ?? 0.2,
-      ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
-    }),
-  })
-
-  if (!response.ok) {
-    const errorData = await response.text()
-    throw new Error(`OpenRouter API error: ${response.status} - ${errorData}`)
-  }
-
-  const data = (await response.json()) as OpenRouterResponse
-  return data.choices?.[0]?.message?.content ?? ''
+const requireBand = (value: unknown): number => {
+  const band = toBand(value)
+  if (band === null) throw new AIError('MALFORMED_RESPONSE')
+  return band
 }
 
 export async function evaluateEssay(essayText: string, targetBand: string, prompt?: string) {
@@ -100,15 +82,30 @@ ${essayText}
 
 ⚠️ No extra text. JSON only.`
 
-  const content = await chat(
-    [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    { temperature: 0.2, json: true },
-  )
-  if (!content) throw new Error('No content received from AI')
-  return parseAiJson(content)
+  try {
+    const content = await generateText({
+      system: systemPrompt,
+      user: userPrompt,
+      temperature: 0.2,
+      json: true,
+    })
+    const raw = parseAiJson(content) as Record<string, unknown>
+    if (!raw || typeof raw !== 'object') throw new AIError('MALFORMED_RESPONSE')
+    return {
+      overall_band: requireBand(raw.overall_band),
+      task_response: toBand(raw.task_response) ?? requireBand(raw.overall_band),
+      coherence_cohesion: toBand(raw.coherence_cohesion) ?? requireBand(raw.overall_band),
+      lexical_resource: toBand(raw.lexical_resource) ?? requireBand(raw.overall_band),
+      grammar_accuracy: toBand(raw.grammar_accuracy) ?? requireBand(raw.overall_band),
+      strengths: toStringArray(raw.strengths),
+      improvements: toStringArray(raw.improvements),
+      band_7_sample: typeof raw.band_7_sample === 'string' ? raw.band_7_sample : '',
+      annotations: toAnnotations(raw.annotations),
+    }
+  } catch (error) {
+    logAIError('Writing evaluation failed', error)
+    throw error instanceof AIError ? error : new AIError('PROVIDER_UNAVAILABLE')
+  }
 }
 
 export async function evaluateSpeaking(
@@ -145,10 +142,10 @@ Return your evaluation STRICTLY in valid JSON with the following structure:
   "strengths": string[],
   "improvements": string[],
   "annotations": {
-    "text": string,
+    "text": string, // Exact text from transcript
     "type": "grammar" | "vocabulary" | "pronunciation" | "fluency",
-    "suggestion": string,
-    "explanation": string
+    "suggestion": string, // Corrected version or better alternative
+    "explanation": string // Why this change is needed
   }[]
 }
 
@@ -159,15 +156,29 @@ ${transcript}
 
 ⚠️ No extra text. JSON only.`
 
-  const content = await chat(
-    [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    { temperature: 0.2, json: true },
-  )
-  if (!content) throw new Error('No content received from AI')
-  return parseAiJson(content)
+  try {
+    const content = await generateText({
+      system: systemPrompt,
+      user: userPrompt,
+      temperature: 0.2,
+      json: true,
+    })
+    const raw = parseAiJson(content) as Record<string, unknown>
+    if (!raw || typeof raw !== 'object') throw new AIError('MALFORMED_RESPONSE')
+    return {
+      overall_band: requireBand(raw.overall_band),
+      fluency: toBand(raw.fluency) ?? requireBand(raw.overall_band),
+      pronunciation: toBand(raw.pronunciation) ?? requireBand(raw.overall_band),
+      grammar: toBand(raw.grammar) ?? requireBand(raw.overall_band),
+      vocabulary: toBand(raw.vocabulary) ?? requireBand(raw.overall_band),
+      strengths: toStringArray(raw.strengths),
+      improvements: toStringArray(raw.improvements),
+      annotations: toAnnotations(raw.annotations),
+    }
+  } catch (error) {
+    logAIError('Speaking evaluation failed', error)
+    throw error instanceof AIError ? error : new AIError('PROVIDER_UNAVAILABLE')
+  }
 }
 
 const sanitizeAdaptedQuestion = (content: string, fallbackQuestion: string): string => {
@@ -247,28 +258,17 @@ ${safeNextQuestion}
 Adapted question:`
 
   try {
-    const content = await chat(
-      [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      { temperature: 0.7 },
-    )
+    const content = await generateText({
+      system: systemPrompt,
+      user: userPrompt,
+      temperature: 0.7,
+    })
     if (!content) return safeNextQuestion
     return sanitizeAdaptedQuestion(content, safeNextQuestion)
   } catch (error) {
-    console.error('AI Question Adaptation failed:', error)
+    logAIError('AI Question Adaptation failed', error)
     return safeNextQuestion
   }
 }
 
-export async function openRouterChatRaw(
-  messages: Array<{ role: string; content: string }>,
-  temperature = 0.4,
-  json = false,
-) {
-  const content = await chat(messages, { temperature, json })
-  return content
-}
-
-export { parseAiJson }
+export { parseAiJson } from './ai.ts'
