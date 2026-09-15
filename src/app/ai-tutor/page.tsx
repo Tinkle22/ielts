@@ -18,6 +18,10 @@ import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/Button'
 import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
 import { useAsyncResource } from '@/hooks/useAsyncResource'
+import { AppPage, PageHeader } from '@/components/layout/PageHeader'
+import { PageSkeleton } from '@/components/ui/Skeleton'
+import { Alert } from '@/components/ui/Alert'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 type TutorQuestion = {
   key: string
@@ -680,26 +684,31 @@ export default function AITutorPage() {
   }
 
   if (authLoading || (isLoading && !data)) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
-      </div>
-    )
+    return <PageSkeleton />
   }
 
   if (!user) {
     return (
-      <div className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-6">
-        <InlineAsyncState title="Sign in required" message="Please sign in to access AI Tutor." />
-      </div>
+      <AppPage>
+        <EmptyState
+          icon={<Lock className="h-6 w-6" />}
+          title="Sign in to open AI Tutor"
+          description="Daily plans and voice lessons unlock after you sign in."
+          action={
+            <Link href="/login">
+              <Button>Sign in</Button>
+            </Link>
+          }
+        />
+      </AppPage>
     )
   }
 
   if (error || !data) {
     return (
-      <div className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-6">
+      <AppPage>
         <InlineAsyncState title="Could not load AI Tutor" message={error || 'Please try again.'} onRetry={reload} />
-      </div>
+      </AppPage>
     )
   }
 
@@ -712,30 +721,26 @@ export default function AITutorPage() {
   // ── PHASE 1: Personalization test (first-time only) ──────────────────────
   if (!data.assessment.completed) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50 px-4 py-12">
-        <div className="w-full max-w-xl">
+      <AppPage width="narrow">
+        <div className="animate-fade-in-up">
           <div className="mb-8 text-center">
-            <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 shadow-lg shadow-blue-200">
-              <Sparkles className="h-7 w-7 text-white" />
+            <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white">
+              <Sparkles className="h-7 w-7" />
             </span>
-            <h1 className="mt-5 text-3xl font-bold tracking-tight text-slate-900">Personalization Test</h1>
+            <h1 className="mt-5 text-3xl font-semibold tracking-tight text-slate-900">Personalization test</h1>
             <p className="mt-2 text-sm text-slate-600">
-              Answer a few quick questions so your AI tutor can build a plan tailored to your goals and weak areas.
+              Answer a few questions so your AI tutor can build a plan for your goals and weak areas.
             </p>
           </div>
 
           {actionError ? (
-            <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
-              {actionError}
-            </div>
+            <Alert tone="danger" className="mb-4">{actionError}</Alert>
           ) : null}
           {actionSuccess ? (
-            <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-              {actionSuccess}
-            </div>
+            <Alert tone="success" className="mb-4">{actionSuccess}</Alert>
           ) : null}
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-100">
+          <div className="surface-card p-7">
             <div className="mb-5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-[0.11em] text-slate-500">Progress</p>
@@ -776,37 +781,33 @@ export default function AITutorPage() {
             </form>
           </div>
         </div>
-      </div>
+      </AppPage>
     )
   }
 
   // ── PHASE 2: Assessment done — generate plan ─────────────────────────────
   if (!data.latestPlan) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-indigo-50 px-4 py-12">
-        <div className="w-full max-w-xl text-center">
-          <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 shadow-lg shadow-indigo-200">
-            <CalendarClock className="h-7 w-7 text-white" />
+      <AppPage width="narrow">
+        <div className="animate-fade-in-up text-center">
+          <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white">
+            <CalendarClock className="h-7 w-7" />
           </span>
-          <h1 className="mt-5 text-3xl font-bold tracking-tight text-slate-900">You're all set!</h1>
+          <h1 className="mt-5 text-3xl font-semibold tracking-tight text-slate-900">You&apos;re all set</h1>
           <p className="mt-2 text-sm text-slate-600">
             Your personalization is complete. Generate your day-by-day study plan to unlock your AI tutor.
           </p>
 
           {actionError ? (
-            <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
-              {actionError}
-            </div>
+            <Alert tone="danger" className="mt-4 text-left">{actionError}</Alert>
           ) : null}
           {actionSuccess ? (
-            <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-              {actionSuccess}
-            </div>
+            <Alert tone="success" className="mt-4 text-left">{actionSuccess}</Alert>
           ) : null}
 
           {data.profile?.target_band ? (
-            <div className="mx-auto mt-6 max-w-sm rounded-2xl border border-indigo-100 bg-white p-5 text-left shadow-lg shadow-indigo-50">
-              <p className="text-xs font-semibold uppercase tracking-[0.11em] text-indigo-600">Your Profile</p>
+            <div className="surface-card mx-auto mt-6 max-w-sm p-5 text-left">
+              <p className="text-xs font-semibold uppercase tracking-[0.11em] text-primary">Your profile</p>
               <p className="mt-2 text-sm text-slate-700">
                 <span className="font-semibold">Target Band:</span> {data.profile.target_band}
               </p>
@@ -831,10 +832,10 @@ export default function AITutorPage() {
             disabled={planLoading}
           >
             {planLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <CalendarClock className="h-5 w-5" />}
-            {planLoading ? 'Generating your plan...' : 'Generate My Personalized Plan'}
+            {planLoading ? 'Generating your plan…' : 'Generate my personalized plan'}
           </Button>
         </div>
-      </div>
+      </AppPage>
     )
   }
 
@@ -894,20 +895,16 @@ export default function AITutorPage() {
   const canSendLessonReply = chatInput.trim().length > 0 && !chatLoading && !exhausted
 
   return (
-    <div className="pb-24 md:pb-10">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Your AI IELTS Tutor</h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Structured daily coaching for Speaking and Writing.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+    <AppPage width="wide" className="pt-4">
+      <PageHeader
+        title="AI IELTS tutor"
+        description="Structured daily coaching for speaking and writing."
+        actions={
+          <>
             <Button
               variant="outline"
               size="small"
-              className="h-10 whitespace-nowrap"
+              className="h-10"
               onClick={() => {
                 void reload()
               }}
@@ -916,15 +913,15 @@ export default function AITutorPage() {
               Refresh
             </Button>
             <Link href="/dashboard">
-              <Button variant="outline" size="small" className="h-10 whitespace-nowrap">
-                Back to Dashboard
+              <Button variant="outline" size="small" className="h-10">
+                Home
               </Button>
             </Link>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
-      <main className="mx-auto grid w-full max-w-6xl gap-5 px-4 pt-4 sm:px-6">
+      <div className="mt-6 grid w-full gap-5">
         {/* ── Slim info bar ─────────────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5">
           {/* Tokens */}
@@ -978,14 +975,10 @@ export default function AITutorPage() {
         </div>
 
         {actionError ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
-            {actionError}
-          </div>
+          <Alert tone="danger">{actionError}</Alert>
         ) : null}
         {actionSuccess ? (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-            {actionSuccess}
-          </div>
+          <Alert tone="success">{actionSuccess}</Alert>
         ) : null}
 
         {!eligible ? (
@@ -1031,11 +1024,10 @@ export default function AITutorPage() {
 
 
             {/* ── Interactive Lesson Studio (full width) ─────────────────────────── */}
-            <section className="surface-card rounded-3xl p-6">
-              {/* Header row */}
+            <section className="surface-card p-6">
               <div className="mb-3 flex items-center gap-2">
-                <MessageSquare className="h-5 w-5 text-violet-600" />
-                <h2 className="text-lg font-semibold tracking-tight text-slate-900">Interactive Lesson Studio</h2>
+                <MessageSquare className="h-5 w-5 text-primary" />
+                <h2 className="text-lg font-semibold tracking-tight text-slate-900">Interactive lesson studio</h2>
               </div>
 
               {/* Mode tabs */}
@@ -1054,8 +1046,8 @@ export default function AITutorPage() {
                     disabled={chatLoading || exhausted}
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                       chatMode === key
-                        ? 'bg-violet-600 text-white shadow-sm'
-                        : 'border border-slate-200 bg-white text-slate-600 hover:border-violet-300 hover:text-violet-700'
+                        ? 'bg-primary text-white shadow-sm'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700'
                     } disabled:opacity-40`}
                   >
                     <span>{guide.icon}</span>
@@ -1304,7 +1296,7 @@ export default function AITutorPage() {
             </section>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </AppPage>
   )
 }

@@ -6,23 +6,23 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   Bot,
-  Calendar,
   ChevronRight,
   Clock3,
   Lock,
-  Loader2,
   LogOut,
   Mic,
   PenTool,
   Sparkles,
   Target,
-  TrendingUp,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/Button'
 import { NotificationBell } from '@/components/NotificationBell'
 import { useAsyncResource } from '@/hooks/useAsyncResource'
 import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
+import { IconButton } from '@/components/ui/IconButton'
+import { PageSkeleton } from '@/components/ui/Skeleton'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { SPEAKING_TIPS } from '@/lib/speakingTipsData'
 
 type MetricStatus = 'good' | 'average' | 'improve'
@@ -126,8 +126,8 @@ function ProgressRing({ percentage, score, label, size = "large" }: { percentage
         </svg>
 
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-slate-900">
-          <span className={`${size === "large" ? "text-5xl" : "text-3xl"} font-extrabold tracking-tight`}>{score}</span>
-          <span className={`mt-1 text-xs font-bold uppercase tracking-[0.15em] text-slate-500`}>Overall</span>
+          <span className={`${size === "large" ? "text-5xl" : "text-3xl"} font-semibold tracking-tight`}>{score}</span>
+          <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Overall</span>
         </div>
       </div>
       {label && <p className="mt-3 text-center text-sm font-semibold text-slate-600 line-clamp-1 px-2">{label}</p>}
@@ -149,8 +149,8 @@ function StatTile({ icon: Icon, label, value, color = "blue" }: { icon: React.Co
         <Icon className="h-5 w-5" />
       </div>
       <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</p>
-        <p className="text-xl font-extrabold tracking-tight text-slate-900">{value}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
+        <p className="text-xl font-semibold tracking-tight text-slate-900">{value}</p>
       </div>
     </article>
   )
@@ -259,8 +259,8 @@ function DailyTipCard() {
 
       <div className="mt-auto">
         <Link href="/dashboard/speaking-tips">
-          <Button variant="outline" size="small" className="h-9 w-full text-xs uppercase tracking-widest font-bold">
-            Read More
+          <Button variant="outline" size="small" className="h-9 w-full text-xs font-semibold">
+            Read more
           </Button>
         </Link>
       </div>
@@ -488,23 +488,27 @@ export default function DashboardPage() {
   })
 
   if (authLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
-      </div>
-    )
+    return <PageSkeleton />
   }
 
   if (!user) {
     return (
-      <div className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-6">
-        <InlineAsyncState title="Sign in required" message="Please sign in to view your dashboard." onRetry={retry} />
+      <div className="flex min-h-[70vh] items-center justify-center px-4">
+        <EmptyState
+          icon={<Lock className="h-6 w-6" />}
+          title="Sign in to continue"
+          description="Scores, practice history, and AI tutor are waiting after you sign in."
+          action={
+            <Link href="/login">
+              <Button>Sign in</Button>
+            </Link>
+          }
+        />
       </div>
     )
   }
 
   const totalSessions = stats.speakingSessions + stats.writingSessions
-  const activeSkillsCount = (stats.speakingSessions > 0 ? 1 : 0) + (stats.writingSessions > 0 ? 1 : 0)
   const aiTutorEligible = Boolean(
     stats.accessWindow &&
       stats.accessWindow.selectedDays >= 7 &&
@@ -513,39 +517,25 @@ export default function DashboardPage() {
 
   return (
     <div className="pb-24 md:pb-10">
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-200">
-              <Bot className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Dashboard</h1>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-bold text-blue-600 uppercase tracking-wider">Academic</span>
-                <span className="h-1 w-1 rounded-full bg-slate-300" />
-                <span className="text-slate-500 font-medium">Target: <span className="font-bold text-slate-900">{targetBand}</span></span>
-              </div>
-            </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700">Academic</p>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">Home</h1>
           </div>
-
           <div className="flex items-center gap-2">
             <NotificationBell />
-            <div className="hidden h-9 w-9 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700 sm:flex">
+            <div className="hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 sm:flex">
               {displayName[0].toUpperCase()}
             </div>
-            <button
-              onClick={handleLogout}
-              className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:bg-slate-50 transition"
-              title="Sign Out"
-            >
+            <IconButton label="Sign out" onClick={handleLogout}>
               <LogOut className="h-4 w-4" />
-            </button>
+            </IconButton>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 p-4 md:grid-cols-12 sm:p-6">
+      <main className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 p-4 sm:p-6 md:grid-cols-12">
         {error ? (
           <div className="md:col-span-12">
             <InlineAsyncState title="Refresh error" message={error} onRetry={retry} />
@@ -557,9 +547,9 @@ export default function DashboardPage() {
           {/* Top Row: Welcome & Quick Stats */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
             <div className="sm:col-span-2 flex flex-col justify-center">
-              <h2 className="text-2xl font-bold tracking-tight text-slate-900">Hello, {displayName}!</h2>
+              <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Hello, {displayName}</h2>
               <p className="mt-1 text-sm text-slate-500">
-                You've completed <span className="font-semibold text-slate-900">{totalSessions}</span> sessions so far.
+                You&apos;ve completed <span className="font-semibold text-slate-900">{totalSessions}</span> sessions so far. Target band {targetBand}.
               </p>
             </div>
             <div className="sm:col-span-2 grid grid-cols-2 gap-3">
@@ -572,7 +562,7 @@ export default function DashboardPage() {
           <section className="surface-card relative overflow-hidden rounded-2xl p-6">
             <div className="grid items-center gap-8 sm:grid-cols-[1fr_auto]">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Overall Performance</h3>
+                <h3 className="text-lg font-semibold text-slate-900">Overall performance</h3>
                 <p className="mt-1 text-sm text-slate-600">Based on your recent speaking and writing attempts.</p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link href="/dashboard/speaking" className="flex-1 min-w-[140px]">
@@ -634,7 +624,7 @@ export default function DashboardPage() {
                  <div className="rounded-lg bg-blue-600/10 p-1.5 text-blue-600">
                    <Sparkles className="h-4 w-4" />
                  </div>
-                 <h3 className="text-sm font-bold text-slate-900">AI Tutor Guided</h3>
+                 <h3 className="text-sm font-semibold text-slate-900">AI Tutor</h3>
                </div>
                {aiTutorEligible ? (
                  <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -665,8 +655,8 @@ export default function DashboardPage() {
              </div>
 
              <Link href={aiTutorEligible ? '/ai-tutor' : '/#pricing'}>
-               <Button className="w-full h-11 text-sm font-bold uppercase tracking-wider" variant={aiTutorEligible ? "primary" : "outline"}>
-                 {aiTutorEligible ? "Open AI Tutor" : "Get Full Access"}
+               <Button className="h-11 w-full text-sm font-semibold" variant={aiTutorEligible ? "primary" : "outline"}>
+                 {aiTutorEligible ? "Open AI Tutor" : "Get full access"}
                </Button>
              </Link>
           </section>

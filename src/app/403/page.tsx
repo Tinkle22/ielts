@@ -1,39 +1,32 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-"use client";
+"use client"
 
-import Link from "next/link";
+import Link from 'next/link'
+import { BrandMark } from '@/components/brand/BrandMark'
 
 export default function ForbiddenPage() {
   return (
-    <main className="min-h-screen bg-white flex items-center justify-center p-6">
-      <div className="w-full max-w-lg text-center space-y-6">
-        <div className="inline-flex items-center gap-2">
-          <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center text-white font-bold text-xl">
-            IP
-          </div>
-          <span className="font-bold text-2xl tracking-tight text-slate-900">IELTS PREP</span>
-        </div>
-        <h1 className="text-3xl font-bold text-slate-900">Access Denied</h1>
+    <main className="flex min-h-screen items-center justify-center p-6">
+      <div className="animate-fade-in-up w-full max-w-lg space-y-6 text-center">
+        <BrandMark className="justify-center" />
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Access denied</h1>
         <p className="text-slate-600">
-          You don’t have permission to view this page. If you believe this is an
-          error, contact support.
+          You don&apos;t have permission to view this page. If you believe this is an error, contact support.
         </p>
         <div className="flex items-center justify-center gap-3">
           <Link
             href="/dashboard"
-            className="px-5 h-12 inline-flex items-center justify-center rounded-2xl bg-primary text-white font-semibold hover:opacity-90 transition"
+            className="inline-flex h-12 items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white transition hover:bg-primary-hover"
           >
-            Back to Dashboard
+            Back to dashboard
           </Link>
           <Link
             href="/"
-            className="px-5 h-12 inline-flex items-center justify-center rounded-2xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 transition"
+            className="inline-flex h-12 items-center justify-center rounded-xl border border-slate-200 px-5 font-semibold text-slate-700 transition hover:bg-slate-50"
           >
-            Go Home
+            Go home
           </Link>
         </div>
       </div>
     </main>
-  );
+  )
 }
-

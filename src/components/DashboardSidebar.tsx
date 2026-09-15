@@ -9,6 +9,7 @@ import {
   Headphones,
   Home,
   LineChart,
+  LogIn,
   LogOut,
   Mic,
   PenTool,
@@ -16,6 +17,8 @@ import {
   Target,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { BrandMark } from '@/components/brand/BrandMark'
+import { cn } from '@/lib/utils'
 
 type NavItem = {
   icon: React.ComponentType<{ className?: string }>
@@ -44,7 +47,6 @@ const mobileItems: NavItem[] = [
   { icon: Mic, label: 'Speaking', href: '/dashboard/speaking' },
   { icon: PenTool, label: 'Writing', href: '/dashboard/writing' },
   { icon: Target, label: 'Mock', href: '/speaking/mock-test' },
-  { icon: Headphones, label: 'Support', href: '/dashboard/support' },
 ]
 
 const isItemActive = (pathname: string, href: string) => {
@@ -55,7 +57,7 @@ const isItemActive = (pathname: string, href: string) => {
 function SidebarSection({ title, items, pathname }: { title: string; items: NavItem[]; pathname: string }) {
   return (
     <section className="space-y-2">
-      <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">{title}</p>
+      <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">{title}</p>
       <div className="space-y-1">
         {items.map((item) => {
           const active = isItemActive(pathname, item.href)
@@ -63,19 +65,12 @@ function SidebarSection({ title, items, pathname }: { title: string; items: NavI
             <Link
               key={item.href}
               href={item.href}
-              className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
-                active
-                  ? 'bg-linear-to-r from-blue-600 to-indigo-600 text-white shadow-[0_12px_26px_-16px_rgba(37,99,235,0.9)]'
-                  : 'text-slate-600 hover:bg-white hover:text-slate-900'
-              }`}
+              className={cn(
+                'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
+                active ? 'bg-primary text-white shadow-[0_10px_20px_-16px_rgba(29,78,216,0.9)]' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              )}
             >
-              <span
-                className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
-                  active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200 group-hover:text-slate-700'
-                }`}
-              >
-                <item.icon className="h-4 w-4" />
-              </span>
+              <item.icon className="h-4 w-4 shrink-0" />
               <span className="whitespace-nowrap">{item.label}</span>
             </Link>
           )
@@ -87,7 +82,7 @@ function SidebarSection({ title, items, pathname }: { title: string; items: NavI
 
 export function DashboardSidebar() {
   const pathname = usePathname()
-  const { signOut } = useAuth()
+  const { signOut, user } = useAuth()
 
   const handleLogout = async () => {
     try {
@@ -99,69 +94,72 @@ export function DashboardSidebar() {
 
   return (
     <>
-      <aside className="glass-panel hidden h-screen w-76 flex-col border-r border-slate-200/80 md:sticky md:top-0 md:flex">
+      <aside className="hidden h-screen w-72 shrink-0 flex-col border-r border-slate-200/80 bg-white/80 backdrop-blur-xl md:sticky md:top-0 md:flex">
         <div className="border-b border-slate-200/70 px-5 py-5">
-          <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-linear-to-br from-blue-600 to-indigo-600 text-base font-bold text-white shadow-sm">
-              IP
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700">IELTS PREP</p>
-              <p className="mt-0.5 text-sm font-medium text-slate-700">Student Dashboard</p>
-            </div>
-          </Link>
+          <BrandMark href="/dashboard" size="md" />
+          <p className="mt-2 text-xs font-medium text-slate-500">Student workspace</p>
         </div>
 
-        <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-5">
+        <nav className="flex-1 space-y-7 overflow-y-auto px-3 py-5">
           <SidebarSection title="Practice" items={practiceItems} pathname={pathname} />
           <SidebarSection title="Account" items={accountItems} pathname={pathname} />
 
-          <div className="rounded-2xl border border-blue-100 bg-linear-to-br from-blue-50 to-indigo-50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.11em] text-blue-700">Quick Action</p>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-700">Do one speaking task today to keep your score trending upward.</p>
+          <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">Today</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-700">Complete one speaking task to keep your score moving.</p>
             <Link
               href="/dashboard/speaking"
-              className="mt-3 inline-flex h-9 items-center rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+              className="mt-3 inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-xs font-semibold text-white transition hover:bg-primary-hover"
             >
-              Start Speaking
+              Start speaking
             </Link>
           </div>
         </nav>
 
-        <div className="border-t border-slate-200/70 p-4">
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-600"
-          >
-            <LogOut className="h-[18px] w-[18px]" />
-            <span className="whitespace-nowrap">Sign Out</span>
-          </button>
+        <div className="border-t border-slate-200/70 p-3">
+          {user ? (
+            <button
+              onClick={handleLogout}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-600"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign out</span>
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>Sign in</span>
+            </Link>
+          )}
         </div>
       </aside>
 
-      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-slate-200/80 bg-white/95 px-3 py-2 backdrop-blur md:hidden">
-        <div className="no-scrollbar overflow-x-auto">
-          <div className="mx-auto flex min-w-max items-center gap-2">
-            {mobileItems.map((item) => {
-              const active = isItemActive(pathname, item.href)
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex min-w-[78px] flex-col items-center gap-1 rounded-xl px-3 py-2 text-[11px] font-semibold transition-all ${
-                    active
-                      ? 'bg-blue-600 text-white shadow-[0_10px_20px_-14px_rgba(37,99,235,0.9)]'
-                      : 'text-slate-500 hover:bg-slate-100'
-                  }`}
-                >
-                  <item.icon className="h-[18px] w-[18px]" />
-                  <span className="whitespace-nowrap">{item.label}</span>
-                </Link>
-              )
-            })}
-          </div>
+      <nav
+        className="fixed bottom-0 left-0 right-0 z-50 border-t border-slate-200/80 bg-white/95 px-2 py-2 backdrop-blur md:hidden"
+        aria-label="Mobile"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
+          {mobileItems.map((item) => {
+            const active = isItemActive(pathname, item.href)
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  'flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold transition-all',
+                  active ? 'bg-primary text-white' : 'text-slate-500 hover:bg-slate-100'
+                )}
+              >
+                <item.icon className="h-[18px] w-[18px]" />
+                <span>{item.label}</span>
+              </Link>
+            )
+          })}
         </div>
-      </div>
+      </nav>
     </>
   )
 }

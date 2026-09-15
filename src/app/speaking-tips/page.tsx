@@ -103,12 +103,12 @@ export default function SpeakingTipsPage() {
                 {tipOfTheDay.category}
               </span>
 
-              <p className="mb-6 text-xl font-medium leading-relaxed text-slate-50 md:text-2xl">"{tipOfTheDay.tip}"</p>
+              <p className="mb-6 text-xl font-medium leading-relaxed text-slate-50 md:text-2xl">&ldquo;{tipOfTheDay.tip}&rdquo;</p>
 
               {tipOfTheDay.example ? (
                 <div className="mb-6 rounded-xl border border-white/20 bg-white/10 p-4">
                   <p className="mb-1 text-xs font-bold uppercase tracking-wider text-blue-100">Example</p>
-                  <p className="text-base italic text-white">"{tipOfTheDay.example}"</p>
+                  <p className="text-base italic text-white">&ldquo;{tipOfTheDay.example}&rdquo;</p>
                 </div>
               ) : null}
 
@@ -176,7 +176,7 @@ export default function SpeakingTipsPage() {
                           <ChevronRight className="h-3 w-3 transition-transform group-open/details:rotate-90" />
                         </summary>
                         <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm italic text-slate-700">
-                          "{tip.example}"
+                          &ldquo;{tip.example}&rdquo;
                         </p>
                       </details>
                     </div>

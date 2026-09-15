@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { SiteHeader } from '@/components/layout/SiteHeader'
+import { SiteFooter } from '@/components/layout/SiteFooter'
 
 export const metadata: Metadata = {
   title: 'Terms and Conditions',
@@ -14,34 +16,13 @@ const lastUpdated = 'May 13, 2025'
 
 export default function TermsAndConditionsPage() {
   return (
-    <div className="min-h-screen bg-white font-sans text-slate-900">
-      {/* Header */}
-      <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-slate-100">
-        <div className="container mx-auto px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-            <div className="w-7 h-7 bg-primary rounded-lg flex items-center justify-center text-white text-xs font-bold">
-              IP
-            </div>
-            <span className="font-bold text-lg tracking-tight text-slate-900">IELTS PREP</span>
-          </Link>
-          <Link
-            href="/"
-            className="text-sm font-medium text-slate-500 hover:text-primary transition-colors"
-          >
-            ← Back to Home
-          </Link>
-        </div>
-      </header>
-
-      {/* Hero Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 py-16 px-6">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.25),transparent_60%)]" />
-        <div className="container mx-auto max-w-3xl relative z-10 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-semibold mb-5 uppercase tracking-wide">
-            Legal
-          </div>
-          <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">Terms &amp; Conditions</h1>
-          <p className="text-blue-200 text-base">
+    <div className="min-h-screen">
+      <SiteHeader />
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-3xl px-6 py-14">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700">Legal</p>
+          <h1 className="mt-3 text-4xl font-semibold tracking-tight text-slate-900">Terms and Conditions</h1>
+          <p className="mt-3 text-sm text-slate-500">
             Last updated: <time dateTime="2025-05-13">{lastUpdated}</time>
           </p>
         </div>
@@ -230,23 +211,7 @@ export default function TermsAndConditionsPage() {
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="py-8 px-6 bg-white border-t border-slate-100">
-        <div className="container mx-auto max-w-3xl flex flex-col md:flex-row justify-between items-center gap-4 text-sm text-slate-500">
-          <span>© {new Date().getFullYear()} IELTS PREP. All rights reserved.</span>
-          <div className="flex gap-5">
-            <Link href="/terms-and-conditions" className="hover:text-primary font-medium text-primary">
-              Terms
-            </Link>
-            <Link href="/privacy-policy" className="hover:text-primary">
-              Privacy
-            </Link>
-            <Link href="/refund-policy" className="hover:text-primary">
-              Refunds
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   )
 }

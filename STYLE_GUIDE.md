@@ -1,78 +1,87 @@
-# IELTS Band Coach - Style Guide
+# IELTSPrep — Style Guide
 
 ## Design Philosophy
-**Modern. Minimalist. Focused.**
-The UI focuses on clarity and speed, using ample white space and subtle interactions to guide the user.
+**Calm. Professional. Focused.**
+The product should feel like a refined study workspace: generous spacing, clear hierarchy, and a single confident accent used sparingly.
 
 ---
 
 ## 1. Typography
-**Font Family**: `Geist Sans` (System UI fallback) for clean, legible text.
+**Font Family**: `Geist Sans` (system UI fallback). `Geist Mono` for timers and scores.
 
 | Role | Size | Weight | Tracking | Usage |
 |------|------|--------|----------|-------|
-| **H1** | 5xl - 7xl | Bold (700) | Tight | Hero headlines |
-| **H2** | 3xl - 4xl | Bold (700) | Normal | Section headers |
-| **H3** | xl | Bold (700) | Normal | Card titles |
-| **Body** | base / lg | Regular (400) | Normal | Main content |
-| **Small** | sm | Medium (500) | Wide | Labels, captions |
+| **Display / H1** | 3xl – 6xl | Semibold (600) | Tight | Hero and page titles |
+| **H2** | 2xl – 3xl | Semibold (600) | Tight | Section headers |
+| **H3** | lg – xl | Semibold (600) | Normal | Card titles |
+| **Body** | sm / base | Regular (400) | Normal | Main content |
+| **Meta** | xs | Medium (500) | Wide | Labels, captions, badges |
 
 ---
 
 ## 2. Color Palette
 
 ### Primary
-- **Blue-600** (`#2563eb`): Primary actions, links, active states.
-- **Indigo-600** (`#4f46e5`): Gradients, secondary accents.
+- **Blue-700** (`#1d4ed8`): Primary actions, active nav, key links.
+- **Blue-50** (`#eef3ff`): Soft washes, selected chips.
 
 ### Neutrals
-- **Slate-900** (`#0f172a`): Main text, headings.
+- **Slate-900** (`#0f172a`): Headings.
 - **Slate-600** (`#475569`): Body text.
-- **Slate-400** (`#94a3b8`): Subtitles, inactive icons.
-- **Slate-50** (`#f8fafc`): Page backgrounds, subtle sections.
+- **Slate-500** (`#64748b`): Meta, helper copy.
+- **Slate-200** (`#e7eaf0`): Borders.
+- **Canvas** (`#f6f7f9`): Page background.
+- **Surface** (`#ffffff`): Cards, headers, sheets.
 
 ### Semantic
-- **Green-500**: Success, high scores (Band 7+).
-- **Red-400**: Errors, missing criteria.
-- **Yellow-400**: Ratings, stars.
+- **Emerald-600**: Success, Band 7+.
+- **Amber-600**: Caution, Band 6.
+- **Rose-600**: Errors, Band below 6.
+Do not rely on color alone — pair with labels, icons, or scores.
 
 ---
 
 ## 3. Components
 
 ### Buttons
-**Primary Button**
-- **Bg**: `bg-primary` (Blue-600)
-- **Text**: `text-white`
-- **Radius**: `rounded-2xl`
-- **Shadow**: `shadow-sm` -> `hover:shadow-lg`
-- **Height**: `h-14` (Large), `h-11` (Medium)
-
-**Secondary/Ghost**
-- **Bg**: Transparent or `bg-slate-50`
-- **Text**: `text-slate-600` -> `hover:text-primary`
+- Radius: `rounded-xl`
+- Height: 36 / 44 / 48
+- Primary: solid blue, white text, subtle shadow
+- Secondary: white surface, light border
+- Ghost: transparent, hover wash
+- Press: `scale(0.98)` in 160ms
 
 ### Cards
-- **Bg**: `bg-white`
-- **Border**: `border border-slate-100`
-- **Radius**: `rounded-3xl`
-- **Shadow**: `shadow-sm` -> `hover:shadow-md`
-- **Padding**: `p-8`
+- Background: white
+- Border: `1px solid var(--color-border)`
+- Radius: `rounded-2xl`
+- Shadow: soft, no colored glow
+- Padding: 20–24px (`p-5` / `p-6`)
+- Hover: 1px lift + slightly deeper shadow
+
+### Inputs
+- Height: 48px
+- Radius: `rounded-xl`
+- Rest: slate-50 fill
+- Focus: white fill + 4px primary ring
 
 ---
 
 ## 4. Layout & Spacing
-- **Container**: `max-w-6xl` centered.
-- **Section Padding**: `py-24` (96px) for ample breathing room.
-- **Grid Gap**: `gap-8` (32px) standard.
+- Rhythm: 8px
+- Marketing container: `max-w-6xl`
+- App content: `max-w-7xl`
+- Study flows: `max-w-3xl` / `max-w-4xl`
+- Section padding: `py-16`–`py-24` marketing; `p-4`/`p-6`/`p-8` app
 
-## 5. Accessibility (WCAG 2.1 AA)
-- **Contrast**: All text meets 4.5:1 ratio.
-- **Focus**: Visible focus rings on all interactive elements.
-- **Semantics**: Proper HTML5 tags (`<main>`, `<section>`, `<header>`, `<footer>`).
-- **Motion**: `prefers-reduced-motion` support (via Framer Motion defaults).
+## 5. Motion
+- Duration: 150–280ms
+- Easing: `cubic-bezier(0.22, 1, 0.36, 1)`
+- Use: page fade-up, card reveal, hover/press, skeleton shimmer
+- Honor `prefers-reduced-motion`
 
-## 6. Performance
-- **Images**: Next.js `<Image>` component (not used in MVP but planned).
-- **Icons**: SVG symbols via `lucide-react`.
-- **Fonts**: `next/font` with zero layout shift.
+## 6. Accessibility
+- Contrast: 4.5:1 for body text
+- Visible focus rings on all interactive elements
+- Semantic landmarks (`header`, `nav`, `main`, `footer`)
+- Loading, empty, and error states are explicit

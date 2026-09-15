@@ -28,6 +28,8 @@ import { Button } from '@/components/ui/Button'
 import { useAuth } from '@/context/AuthContext'
 import { useAsyncResource } from '@/hooks/useAsyncResource'
 import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
+import { AppPage, PageHeader } from '@/components/layout/PageHeader'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 type TimeRange = '7d' | '30d' | 'all'
 type SkillFilter = 'all' | 'speaking' | 'writing'
@@ -467,50 +469,47 @@ export default function HistoryPage() {
 
   if (!isLoading && !error && !hasHistory) {
     return (
-      <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-center px-4 text-center sm:px-6">
-        <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full border border-blue-100 bg-blue-50 text-blue-600">
-          <TrendingUp className="h-10 w-10" />
-        </div>
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">No history yet</h2>
-        <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600">
-          Start your first practice session to unlock score trends, progress insights, and activity history.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link href="/dashboard/speaking">
-            <Button className="h-11 whitespace-nowrap px-5 text-sm">
-              <Mic className="h-4 w-4" />
-              Start Speaking
-            </Button>
-          </Link>
-          <Link href="/dashboard/writing">
-            <Button variant="outline" className="h-11 whitespace-nowrap px-5 text-sm">
-              <PenTool className="h-4 w-4" />
-              Start Writing
-            </Button>
-          </Link>
-        </div>
-      </div>
+      <AppPage>
+        <EmptyState
+          icon={<TrendingUp className="h-7 w-7" />}
+          title="No history yet"
+          description="Start your first practice session to unlock score trends, progress insights, and activity history."
+          action={
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link href="/dashboard/speaking">
+                <Button className="h-11 px-5 text-sm">
+                  <Mic className="h-4 w-4" />
+                  Start speaking
+                </Button>
+              </Link>
+              <Link href="/dashboard/writing">
+                <Button variant="outline" className="h-11 px-5 text-sm">
+                  <PenTool className="h-4 w-4" />
+                  Start writing
+                </Button>
+              </Link>
+            </div>
+          }
+        />
+      </AppPage>
     )
   }
 
   return (
-    <div className="pb-24 md:pb-10">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Performance History</h1>
-            <p className="mt-1 text-sm text-slate-600">Review score trends and recent IELTS practice activity.</p>
+    <AppPage>
+      <PageHeader
+        title="Performance history"
+        description="Review score trends and recent IELTS practice activity."
+        actions={
+          <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1">
+            <TimeRangeButton active={timeRange === '7d'} label="7 days" onClick={() => setTimeRange('7d')} />
+            <TimeRangeButton active={timeRange === '30d'} label="30 days" onClick={() => setTimeRange('30d')} />
+            <TimeRangeButton active={timeRange === 'all'} label="All time" onClick={() => setTimeRange('all')} />
           </div>
+        }
+      />
 
-          <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 shadow-sm">
-            <TimeRangeButton active={timeRange === '7d'} label="Last 7 Days" onClick={() => setTimeRange('7d')} />
-            <TimeRangeButton active={timeRange === '30d'} label="Last 30 Days" onClick={() => setTimeRange('30d')} />
-            <TimeRangeButton active={timeRange === 'all'} label="All Time" onClick={() => setTimeRange('all')} />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-6 sm:px-6">
+      <div className="mt-8 grid w-full gap-6">
         {error ? <InlineAsyncState title="Could not refresh history" message={error} onRetry={retry} /> : null}
 
         <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -651,8 +650,8 @@ export default function HistoryPage() {
             </article>
           </aside>
         </section>
-      </main>
-    </div>
+      </div>
+    </AppPage>
   )
 }
 

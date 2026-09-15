@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { CtaButton } from '@/components/ui/CtaButton';
 import { useTTS } from '@/hooks/useTTS';
+import { StudyShell } from '@/components/layout/PageHeader';
 
 // Types
 type TestPart = 1 | 2 | 3;
@@ -564,34 +565,28 @@ function SpeakingMockTestContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 px-6 py-4 sticky top-0 z-50">
-         <div className="max-w-4xl mx-auto flex items-center justify-between">
-            <div className="flex items-center gap-3">
-               <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center font-bold">
-                  {stage.startsWith('part1') ? '1' : stage.startsWith('part2') ? '2' : stage.startsWith('part3') ? '3' : '...'}
-               </div>
-               <div>
-                  <h2 className="font-bold text-slate-900 leading-tight">
-                    {stage.startsWith('part1') ? 'Part 1: Introduction' : 
-                     stage.startsWith('part2') ? 'Part 2: Long Turn' : 
-                     stage.startsWith('part3') ? 'Part 3: Discussion' : 'Processing...'}
-                  </h2>
-                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">IELTS Speaking Mock Test</p>
-               </div>
-            </div>
-            
-            <button 
-                onClick={() => router.push('/dashboard')}
-                className="text-xs font-semibold text-slate-400 hover:text-red-500 transition-colors"
-            >
-                End Session
-            </button>
-         </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 py-12">
+    <StudyShell
+      title="IELTS Speaking mock test"
+      subtitle={
+        stage.startsWith('part1')
+          ? 'Part 1 · Introduction'
+          : stage.startsWith('part2')
+            ? 'Part 2 · Long turn'
+            : stage.startsWith('part3')
+              ? 'Part 3 · Discussion'
+              : 'In progress'
+      }
+      backHref="/dashboard/speaking"
+      trailing={
+        <button
+          onClick={() => router.push('/dashboard')}
+          className="text-xs font-semibold text-slate-400 transition hover:text-rose-600"
+        >
+          End session
+        </button>
+      }
+      width="default"
+    >
          {/* Examiner Area */}
          <div className="flex flex-col items-center mb-12">
             <div className={`relative w-40 h-40 rounded-full border-4 transition-all duration-500 flex items-center justify-center bg-white shadow-2xl ${
@@ -727,8 +722,7 @@ function SpeakingMockTestContent() {
                 </div>
             )}
          </div>
-      </main>
-    </div>
+    </StudyShell>
   );
 }
 

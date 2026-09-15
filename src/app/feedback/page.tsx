@@ -7,8 +7,10 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Loader2, CheckCircle, AlertTriangle, ChevronDown, ChevronUp, ArrowLeft, MessageSquare, X } from 'lucide-react';
+import { Loader2, CheckCircle, AlertTriangle, ChevronDown, ChevronUp, MessageSquare, X } from 'lucide-react';
 import Link from 'next/link';
+import { StudyShell } from '@/components/layout/PageHeader';
+import { Badge } from '@/components/ui/Badge';
 
 interface Annotation {
   text: string;
@@ -185,45 +187,44 @@ function FeedbackContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
   }
 
   if (error || !result) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 p-4">
-        <div className="text-red-500 mb-4">{error || 'Something went wrong'}</div>
-        <Link href="/dashboard">
-          <Button>Back to Dashboard</Button>
-        </Link>
-      </div>
+      <StudyShell title="Evaluation" subtitle="Could not load report" backHref="/dashboard">
+        <div className="surface-card p-8 text-center">
+          <p className="mb-4 text-rose-600">{error || 'Something went wrong'}</p>
+          <Link href="/dashboard">
+            <Button>Back to dashboard</Button>
+          </Link>
+        </div>
+      </StudyShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 pb-20">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <header className="flex items-center gap-4 pt-4 mb-6">
-          <Link href="/dashboard" className="p-2 hover:bg-slate-100 rounded-full transition-colors">
-            <ArrowLeft className="w-6 h-6 text-slate-600" />
-          </Link>
-          <h1 className="text-2xl font-bold text-gray-900">Evaluation Result</h1>
-        </header>
-
-        {/* Overall Band Score */}
-        <div className="bg-white rounded-3xl p-8 text-center shadow-sm border border-slate-100">
-          <div className="text-slate-500 font-medium mb-2 uppercase tracking-wide text-sm">Overall Band Score</div>
-          <div className={`text-6xl font-bold mb-2 ${
-            result.overall_band >= 7.0 ? 'text-green-600' : 
-            result.overall_band >= 6.0 ? 'text-yellow-600' : 'text-red-600'
+    <StudyShell
+      title="Evaluation result"
+      subtitle={type === 'speaking' ? 'Speaking test' : 'Writing Task 2'}
+      backHref="/dashboard"
+      width="default"
+    >
+      <div className="animate-fade-in-up space-y-6">
+        <div className="surface-card p-8 text-center">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Overall band score</p>
+          <div className={`mb-3 text-6xl font-semibold tracking-tight ${
+            result.overall_band >= 7.0 ? 'text-emerald-600' :
+            result.overall_band >= 6.0 ? 'text-amber-600' : 'text-rose-600'
           }`}>
             {result.overall_band}
           </div>
-          <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-sm font-medium">
-            {type === 'speaking' ? 'Speaking Test' : 'Task 2 Essay'}
-          </div>
+          <Badge tone={result.overall_band >= 7 ? 'success' : result.overall_band >= 6 ? 'warning' : 'danger'}>
+            {type === 'speaking' ? 'Speaking test' : 'Task 2 essay'}
+          </Badge>
         </div>
 
         {/* Criteria Breakdown */}
@@ -270,7 +271,7 @@ function FeedbackContent() {
         </div>
 
         {/* Annotated Content Section */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative">
+        <div className="surface-card relative p-6">
             <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
                 <MessageSquare className="w-5 h-5 text-primary" />
                 {type === 'speaking' ? 'Transcript & Feedback' : 'Essay & Feedback'}
@@ -326,9 +327,9 @@ function FeedbackContent() {
           </div>
 
         {/* Detailed Lists */}
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-green-100 shadow-sm">
-            <h3 className="flex items-center gap-2 font-bold text-green-700 mb-4">
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="surface-card border-emerald-100 p-6">
+            <h3 className="mb-4 flex items-center gap-2 font-semibold text-emerald-700">
               <CheckCircle className="w-5 h-5" />
               Strengths
             </h3>
@@ -342,8 +343,8 @@ function FeedbackContent() {
             </ul>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-amber-100 shadow-sm">
-            <h3 className="flex items-center gap-2 font-bold text-amber-700 mb-4">
+          <div className="surface-card border-amber-100 p-6">
+            <h3 className="mb-4 flex items-center gap-2 font-semibold text-amber-700">
               <AlertTriangle className="w-5 h-5" />
               Improvements
             </h3>
@@ -360,7 +361,7 @@ function FeedbackContent() {
 
         {/* Sample Answer (Only for writing for now, or if speaking has it) */}
         {result.band_7_sample && (
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             <button 
               onClick={() => setShowSample(!showSample)}
               className="w-full flex items-center justify-between p-6 hover:bg-slate-50 transition-colors"
@@ -379,23 +380,23 @@ function FeedbackContent() {
           </div>
         )}
 
-        <div className="pt-4 pb-8">
+        <div className="pb-8 pt-2">
             <Link href={type === 'speaking' ? "/dashboard/speaking" : "/writing"}>
-                <Button variant="secondary" fullWidth className="h-12 border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900">
-                    {type === 'speaking' ? "Practice Another Topic" : "Practice Another Essay"}
+                <Button variant="secondary" fullWidth className="h-12">
+                    {type === 'speaking' ? "Practice another topic" : "Practice another essay"}
                 </Button>
             </Link>
         </div>
       </div>
-    </div>
+    </StudyShell>
   );
 }
 
 export default function FeedbackPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     }>
       <FeedbackContent />

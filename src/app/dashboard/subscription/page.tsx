@@ -23,6 +23,7 @@ import { PLAN_LIMITS, SubscriptionPlan } from '@/lib/subscriptionLimits'
 import { useAsyncResource } from '@/hooks/useAsyncResource'
 import { InlineAsyncState } from '@/components/ui/InlineAsyncState'
 import { Button } from '@/components/ui/Button'
+import { AppPage, PageHeader } from '@/components/layout/PageHeader'
 
 type UsageStats = {
   speaking: { daily: number; weekly: number }
@@ -427,7 +428,7 @@ function SubscriptionContent() {
   }
 
   return (
-    <div className="pb-24 md:pb-10">
+    <>
       {showCancelDialog && endDate ? (
         <CancelDialog
           endDate={endDate}
@@ -437,28 +438,26 @@ function SubscriptionContent() {
         />
       ) : null}
 
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Subscription and Usage</h1>
-            <p className="mt-1 text-sm text-slate-600">Manage your plan and monitor your speaking and writing limits.</p>
-          </div>
+      <AppPage>
+        <PageHeader
+          title="Subscription and usage"
+          description="Manage your plan and monitor speaking and writing limits."
+          actions={
+            <Button
+              variant="outline"
+              size="small"
+              className="h-10"
+              onClick={() => {
+                void reload()
+              }}
+            >
+              <RefreshCcw className="h-4 w-4" />
+              Refresh
+            </Button>
+          }
+        />
 
-          <Button
-            variant="outline"
-            size="small"
-            className="h-10 whitespace-nowrap"
-            onClick={() => {
-              void reload()
-            }}
-          >
-            <RefreshCcw className="h-4 w-4" />
-            Refresh
-          </Button>
-        </div>
-      </header>
-
-      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-6 sm:px-6">
+        <div className="mt-8 grid w-full gap-6">
         {verifyMessage ? (
           <div className={`rounded-2xl border px-4 py-3 ${alertColorClasses[verifyMessage.type]}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -646,8 +645,9 @@ function SubscriptionContent() {
             </div>
           </section>
         ) : null}
-      </main>
-    </div>
+      </div>
+      </AppPage>
+    </>
   )
 }
 
