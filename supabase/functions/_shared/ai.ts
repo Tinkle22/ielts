@@ -103,7 +103,11 @@ function mapOpenRouterHttpError(status: number, bodyText: string): AIError {
 
   if (status === 401 || status === 403) return new AIError('INVALID_KEY', { providerStatus: status })
   if (status === 402 || mentionsQuota) return new AIError('INSUFFICIENT_QUOTA', { providerStatus: status })
-  if (status === 404 || (lowered.includes('model') && lowered.includes('not found'))) {
+  if (
+    status === 404 ||
+    (lowered.includes('model') && (lowered.includes('not found') || lowered.includes('unavailable'))) ||
+    (status === 400 && (lowered.includes('voice') || lowered.includes('unsupported model')))
+  ) {
     return new AIError('MODEL_UNAVAILABLE', { providerStatus: status })
   }
   if (status === 429) return new AIError('RATE_LIMITED', { providerStatus: status, retryable: true })
@@ -118,8 +122,8 @@ function mapOpenRouterHttpError(status: number, bodyText: string): AIError {
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1'
 const DEFAULT_AI_TEXT_MODEL = 'openai/gpt-4o-mini'
 const DEFAULT_AI_STT_MODEL = 'openai/whisper-1'
-const DEFAULT_AI_TTS_MODEL = 'openai/gpt-4o-mini-tts-2025-12-15'
-const DEFAULT_AI_TTS_VOICE = 'nova'
+const DEFAULT_AI_TTS_MODEL = 'hexgrad/kokoro-82m'
+const DEFAULT_AI_TTS_VOICE = 'bm_george'
 const DEFAULT_SITE_URL = 'https://ieltsprep.digital'
 const DEFAULT_TEXT_TIMEOUT_MS = 60_000
 const DEFAULT_STT_TIMEOUT_MS = 90_000
@@ -398,7 +402,8 @@ export async function generateSpeech(opts: {
   if (!text) throw new AIError('TTS_FAILED')
 
   const voice = sanitizeVoice(opts.voice)
-  const format = opts.format === 'wav' ? 'wav' : 'mp3'
+  // OpenRouter speech currently accepts mp3 | pcm; serve mp3 for browser playback.
+  const format = 'mp3'
   const model = getAiTtsModel()
   const cacheKey = await hashCacheKey(`${model}|${voice}|${format}|${text}`)
   const cached = ttsCache.get(cacheKey)
@@ -430,7 +435,7 @@ export async function generateSpeech(opts: {
 
   const audio = await response.arrayBuffer()
   if (!audio.byteLength) throw new AIError('TTS_FAILED')
-  const contentType = format === 'wav' ? 'audio/wav' : 'audio/mpeg'
+  const contentType = 'audio/mpeg'
   ttsCache.set(cacheKey, { audio, contentType, expiresAt: Date.now() + TTS_CACHE_TTL_MS })
   while (ttsCache.size > TTS_CACHE_LIMIT) {
     const oldest = ttsCache.keys().next().value

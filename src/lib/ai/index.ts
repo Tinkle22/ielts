@@ -267,7 +267,8 @@ export async function generateSpeech(options: {
   }
 
   const voice = sanitizeVoice(options.voice)
-  const format = options.format === 'wav' ? 'wav' : 'mp3'
+  // OpenRouter speech currently accepts mp3 | pcm; serve mp3 for browser playback.
+  const format = 'mp3'
   const model = getAiTtsModel()
   const cacheKey = await hashCacheKey(`${model}|${voice}|${format}|${text}`)
   const cached = readTtsCache(cacheKey)
@@ -300,7 +301,7 @@ export async function generateSpeech(options: {
     throw new AIError('TTS_FAILED')
   }
 
-  const contentType = format === 'wav' ? 'audio/wav' : 'audio/mpeg'
+  const contentType = 'audio/mpeg'
   writeTtsCache(cacheKey, {
     audio,
     contentType,

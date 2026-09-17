@@ -50,6 +50,13 @@ export default function AdminSubscribersPage() {
   const [pageSize, setPageSize] = useState(20);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const [giftEmail, setGiftEmail] = useState("");
+  const [giftDays, setGiftDays] = useState("7");
+  const [giftPlan, setGiftPlan] = useState("oneoff");
+  const [giftNote, setGiftNote] = useState("");
+  const [gifting, setGifting] = useState(false);
+  const [giftMessage, setGiftMessage] = useState<string | null>(null);
+
   const fetchSubscribers = useCallback(async (signal: AbortSignal): Promise<SubscribersResponse> => {
     const params = new URLSearchParams({
       q,
@@ -112,11 +119,110 @@ export default function AdminSubscribersPage() {
     }
   };
 
+  const giftSubscription = async () => {
+    setGiftMessage(null);
+    const days = Number.parseInt(giftDays, 10);
+    if (!giftEmail.trim()) {
+      setGiftMessage("Enter the recipient email.");
+      return;
+    }
+    if (!Number.isInteger(days) || days < 1 || days > 30) {
+      setGiftMessage("Days must be between 1 and 30.");
+      return;
+    }
+
+    setGifting(true);
+    try {
+      const res = await fetch("/api/admin/subscribers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: giftEmail.trim(),
+          days,
+          plan_id: giftPlan,
+          note: giftNote.trim() || undefined,
+        }),
+      });
+      const payload = (await res.json().catch(() => null)) as { error?: string; subscription?: { end_date?: string } } | null;
+      if (!res.ok) {
+        throw new Error(payload?.error ?? "Failed to gift subscription.");
+      }
+      const ends = payload?.subscription?.end_date
+        ? new Date(payload.subscription.end_date).toLocaleDateString()
+        : null;
+      setGiftMessage(ends ? `Gifted ${days} day(s). Access until ${ends}.` : `Gifted ${days} day(s).`);
+      setGiftNote("");
+      setQ(giftEmail.trim());
+      setPage(1);
+      await reload();
+    } catch (e) {
+      setGiftMessage(e instanceof Error ? e.message : "Failed to gift subscription.");
+    } finally {
+      setGifting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="bg-white border border-slate-100 rounded-2xl p-4">
         <h1 className="text-xl font-bold text-slate-900">Subscribers</h1>
         <p className="text-sm text-slate-500 mt-1">Manage paid plans, recurring state, and churn risk from one place.</p>
+      </div>
+
+      <div className="bg-white border border-slate-100 rounded-2xl p-4 space-y-3">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Gift subscription</h2>
+          <p className="text-sm text-slate-500 mt-1">
+            Grant complimentary access (1–30 days). Any existing active plan for that user is expired first.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+          <input
+            value={giftEmail}
+            onChange={(e) => setGiftEmail(e.target.value)}
+            placeholder="Recipient email"
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 md:col-span-2"
+          />
+          <input
+            type="number"
+            min={1}
+            max={30}
+            value={giftDays}
+            onChange={(e) => setGiftDays(e.target.value)}
+            placeholder="Days"
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900"
+          />
+          <select
+            value={giftPlan}
+            onChange={(e) => setGiftPlan(e.target.value)}
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900"
+          >
+            <option value="oneoff">One-off (premium limits)</option>
+            <option value="premium">Premium</option>
+            <option value="standard">Standard</option>
+          </select>
+        </div>
+        <div className="flex flex-col md:flex-row gap-2">
+          <input
+            value={giftNote}
+            onChange={(e) => setGiftNote(e.target.value)}
+            placeholder="Optional note (promo, support, etc.)"
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 flex-1"
+          />
+          <button
+            type="button"
+            disabled={gifting}
+            onClick={() => void giftSubscription()}
+            className="px-4 h-10 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {gifting ? "Gifting…" : "Gift access"}
+          </button>
+        </div>
+        {giftMessage ? (
+          <p className={`text-sm ${giftMessage.startsWith("Gifted") ? "text-emerald-700" : "text-red-600"}`}>
+            {giftMessage}
+          </p>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">

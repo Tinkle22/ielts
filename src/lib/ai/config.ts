@@ -4,8 +4,9 @@ export const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1'
 
 export const DEFAULT_AI_TEXT_MODEL = 'openai/gpt-4o-mini'
 export const DEFAULT_AI_STT_MODEL = 'openai/whisper-1'
-export const DEFAULT_AI_TTS_MODEL = 'openai/gpt-4o-mini-tts-2025-12-15'
-export const DEFAULT_AI_TTS_VOICE = 'nova'
+// OpenAI TTS slugs are often unavailable on OpenRouter; Kokoro is a stable speech model there.
+export const DEFAULT_AI_TTS_MODEL = 'hexgrad/kokoro-82m'
+export const DEFAULT_AI_TTS_VOICE = 'bm_george'
 
 const DEFAULT_SITE_URL = 'https://ieltsprep.digital'
 const DEFAULT_APP_TITLE = 'IELTSPrep'

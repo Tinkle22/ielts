@@ -98,7 +98,11 @@ export function mapOpenRouterHttpError(status: number, bodyText: string): AIErro
   if (status === 402 || mentionsQuota) {
     return new AIError('INSUFFICIENT_QUOTA', { providerStatus: status })
   }
-  if (status === 404 || (lowered.includes('model') && lowered.includes('not found'))) {
+  if (
+    status === 404 ||
+    (lowered.includes('model') && (lowered.includes('not found') || lowered.includes('unavailable'))) ||
+    (status === 400 && (lowered.includes('voice') || lowered.includes('unsupported model')))
+  ) {
     return new AIError('MODEL_UNAVAILABLE', { providerStatus: status })
   }
   if (status === 429) {

@@ -50,9 +50,9 @@ export function useTTS(): TTSHook {
     audioRef.current.pause();
     setIsSpeaking(true);
 
+    // Voice comes from server AI_TTS_VOICE so it stays in sync with the OpenRouter TTS model.
     const params = new URLSearchParams({
       text: trimmed,
-      voice: 'nova',
       format: 'mp3'
     });
 

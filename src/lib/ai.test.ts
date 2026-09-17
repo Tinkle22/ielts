@@ -70,7 +70,7 @@ describe('model config', () => {
   it('defaults text/stt/tts models to OpenRouter slugs', () => {
     expect(DEFAULT_AI_TEXT_MODEL).toBe('openai/gpt-4o-mini')
     expect(DEFAULT_AI_STT_MODEL).toBe('openai/whisper-1')
-    expect(DEFAULT_AI_TTS_MODEL).toBe('openai/gpt-4o-mini-tts-2025-12-15')
+    expect(DEFAULT_AI_TTS_MODEL).toBe('hexgrad/kokoro-82m')
   })
 })
 
@@ -178,8 +178,8 @@ describe('generateSpeech', () => {
     })
     globalThis.fetch = fetchMock as unknown as typeof fetch
 
-    const first = await generateSpeech({ text: 'Describe your hometown.', voice: 'nova', format: 'mp3' })
-    const second = await generateSpeech({ text: 'Describe your hometown.', voice: 'nova', format: 'mp3' })
+    const first = await generateSpeech({ text: 'Describe your hometown.', voice: 'bm_george', format: 'mp3' })
+    const second = await generateSpeech({ text: 'Describe your hometown.', voice: 'bm_george', format: 'mp3' })
 
     expect(first.contentType).toBe('audio/mpeg')
     expect(second.audio.byteLength).toBe(4)
@@ -188,7 +188,8 @@ describe('generateSpeech', () => {
     expect(String(url)).toBe('https://openrouter.ai/api/v1/audio/speech')
     const body = JSON.parse(String((init as RequestInit).body))
     expect(body.model).toBe('test/custom-tts')
-    expect(body.voice).toBe('nova')
+    expect(body.voice).toBe('bm_george')
+    expect(body.response_format).toBe('mp3')
     expect(body.input).toBe('Describe your hometown.')
   })
 })
